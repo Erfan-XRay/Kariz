@@ -1,0 +1,18 @@
+# What the image does not need: VCS, CI, the website, the docs and the images, tests, and
+# build output (the Dockerfile builds the web app and the binaries itself).
+.git
+.github
+.gitattributes
+.gitignore
+target
+panel/web/node_modules
+panel/web/dist
+panel/web/e2e
+panel/tests
+tests
+site
+design
+assets
+docs
+*.md
+*.local.toml
