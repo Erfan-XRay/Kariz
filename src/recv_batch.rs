@@ -12,7 +12,6 @@
 use std::io;
 use std::net::SocketAddr;
 
-use bytes::Bytes;
 use tokio::net::UdpSocket;
 
 /// Largest UDP payload: the first slot of every call.
@@ -39,33 +38,35 @@ impl Receiver {
         }
     }
 
-    /// Waits for packets and appends what one call read to `out` (at least one packet,
-    /// unless every packet it read was cut short).
+    /// Waits for packets and hands each one that one call read to `each`, in order, with
+    /// its sender (at least one, unless every packet it read was cut short). `each` may
+    /// change the packet in place (to open it).
     #[cfg(not(target_os = "linux"))]
     pub async fn recv(
         &mut self,
         socket: &UdpSocket,
-        out: &mut Vec<(Bytes, SocketAddr)>,
+        mut each: impl FnMut(&mut [u8], SocketAddr),
     ) -> io::Result<()> {
         let (n, from) = socket.recv_from(&mut self.first).await?;
-        out.push((Bytes::copy_from_slice(&self.first[..n]), from));
+        each(&mut self.first[..n], from);
         Ok(())
     }
 
-    /// Waits for packets and appends what one call read to `out` (at least one packet,
-    /// unless every packet it read was cut short).
+    /// Waits for packets and hands each one that one call read to `each`, in order, with
+    /// its sender (at least one, unless every packet it read was cut short). `each` may
+    /// change the packet in place (to open it).
     #[cfg(target_os = "linux")]
     pub async fn recv(
         &mut self,
         socket: &UdpSocket,
-        out: &mut Vec<(Bytes, SocketAddr)>,
+        mut each: impl FnMut(&mut [u8], SocketAddr),
     ) -> io::Result<()> {
         use std::os::fd::AsRawFd;
         let fd = socket.as_raw_fd();
         let slots = 1 + self.more.len() / SLOT;
         let read = socket
             .async_io(tokio::io::Interest::READABLE, || {
-                self.recvmmsg(fd, slots, out)
+                self.recvmmsg(fd, slots, &mut each)
             })
             .await?;
         if read == slots && self.more.is_empty() {
@@ -81,7 +82,7 @@ impl Receiver {
         &mut self,
         fd: std::os::fd::RawFd,
         slots: usize,
-        out: &mut Vec<(Bytes, SocketAddr)>,
+        each: &mut impl FnMut(&mut [u8], SocketAddr),
     ) -> io::Result<usize> {
         use std::mem::{size_of, zeroed};
 
@@ -131,11 +132,11 @@ impl Receiver {
             };
             let len = msg.msg_len as usize;
             let data = if i == 0 {
-                &self.first[..len]
+                &mut self.first[..len]
             } else {
-                &self.more[(i - 1) * SLOT..(i - 1) * SLOT + len]
+                &mut self.more[(i - 1) * SLOT..(i - 1) * SLOT + len]
             };
-            out.push((Bytes::copy_from_slice(data), from));
+            each(data, from);
         }
         Ok(n)
     }
@@ -181,7 +182,9 @@ mod tests {
 
         // One large packet first: it always fits.
         sender.send_to(&vec![9u8; 60_000], addr).unwrap();
-        rx.recv(&socket, &mut got).await.unwrap();
+        rx.recv(&socket, |p, from| got.push((p.to_vec(), from)))
+            .await
+            .unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0.len(), 60_000);
         assert_eq!(got[0].1, sender.local_addr().unwrap());
@@ -192,7 +195,9 @@ mod tests {
             sender.send_to(&i.to_be_bytes(), addr).unwrap();
         }
         while got.len() < 200 {
-            rx.recv(&socket, &mut got).await.unwrap();
+            rx.recv(&socket, |p, from| got.push((p.to_vec(), from)))
+                .await
+                .unwrap();
         }
         for (i, (packet, _)) in got.iter().enumerate() {
             assert_eq!(packet[..], (i as u32).to_be_bytes());

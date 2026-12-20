@@ -569,7 +569,10 @@ where
     let mut batch = Vec::new();
     loop {
         batch.clear();
-        match receiver.recv(&socket, &mut batch).await {
+        let read = receiver.recv(&socket, |packet, from| {
+            batch.push((Bytes::copy_from_slice(packet), from));
+        });
+        match read.await {
             Ok(()) => {}
             // Linux reports ICMP errors for earlier replies here; not fatal.
             Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => continue,
