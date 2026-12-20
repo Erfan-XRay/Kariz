@@ -18,6 +18,7 @@
 #                                        server that is connected already is switched to it
 #   kariz-manager agent status | logs | remove
 #   kariz-manager status              what runs here, and this server's addresses
+#   kariz-manager tune [on|off]       BBR and larger network buffers (on after install)
 #
 # If GitHub limits your downloads, set GITHUB_TOKEN to a personal access token: it lifts the limit.
 # Without GitHub at all (a server in Iran): copy a release archive to the server, unpack it and
@@ -750,6 +751,7 @@ cmd_install() {
     fi
     install_manager
     ok "Installed: $("$BIN" --version)"
+    tune_default
     info "Manage it any time with: ${C_BOLD}kariz-manager${C_RESET}"
 }
 
@@ -914,11 +916,169 @@ cmd_uninstall() {
     fi
     rm -f "$PANEL_BIN"
     systemctl daemon-reload
+    if tune_is_on; then
+        tune_off >/dev/null
+    fi
+    rm -f "$TUNE_DECLINED"
     if ((purge)); then
         rm -rf "$CONF_DIR" "$PANEL_DIR" "$PANEL_DATA"
     fi
     ok "Kariz is removed."
     rm -f "$MANAGER"
+}
+
+# ---- Network tuning ----
+
+# Linux's defaults are made for short paths: CUBIC slows down hard on the loss a long
+# international path has, and the socket buffers cap one connection at a few Mbit/s once the
+# round trip is long (a connection carries at most its window per round trip). kariz-manager
+# writes one sysctl file: BBR with fq, larger buffers, and path MTU probing (a tunnel inside a
+# tunnel often meets a path that drops large packets without saying so). The values from
+# before are saved, so `tune off` puts them back at once.
+TUNE_FILE=/etc/sysctl.d/90-kariz.conf
+TUNE_MODULES=/etc/modules-load.d/kariz.conf
+TUNE_BEFORE=$CONF_DIR/sysctl-before.conf
+# Written by `tune off`: install and update then leave the tuning off.
+TUNE_DECLINED=$CONF_DIR/tune-off
+TUNE_KEYS=(net.core.default_qdisc net.ipv4.tcp_congestion_control net.core.rmem_max
+    net.core.wmem_max net.ipv4.tcp_rmem net.ipv4.tcp_wmem net.ipv4.tcp_mtu_probing
+    net.ipv4.tcp_slow_start_after_idle net.ipv4.tcp_notsent_lowat net.core.netdev_max_backlog
+    net.core.somaxconn)
+TUNE_BUFFER=33554432 # 32 MiB: 250 Mbit/s over a 1 s round trip, 1 Gbit/s at 250 ms
+
+# tune_max NOW WANT: the larger of the two (NOW may be empty or not a number).
+tune_max() {
+    if [[ "$1" =~ ^[0-9]+$ ]] && (($1 > $2)); then
+        printf '%s' "$1"
+    else
+        printf '%s' "$2"
+    fi
+}
+
+# tune_at_least KEY N: N, or the value KEY has now when that is larger.
+tune_at_least() {
+    tune_max "$(sysctl -n "$1" 2>/dev/null || true)" "$2"
+}
+
+# tune_triple KEY MIN DEFAULT MAX: the three numbers of tcp_rmem / tcp_wmem, none of them
+# below what the kernel has now.
+tune_triple() {
+    local a b c
+    read -r a b c < <(sysctl -n "$1" 2>/dev/null || echo "0 0 0")
+    printf '%s %s %s' "$(tune_max "$a" "$2")" "$(tune_max "$b" "$3")" "$(tune_max "$c" "$4")"
+}
+
+tune_is_on() { [[ -f "$TUNE_FILE" ]]; }
+
+# The congestion control the kernel uses now.
+tune_cc() { sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo unknown; }
+
+# Writes and applies the tuning.
+tune_on() {
+    need_root
+    if ! command -v sysctl >/dev/null; then
+        warn "No sysctl on this server: the network tuning is skipped."
+        return 0
+    fi
+    mkdir -p "$CONF_DIR" /etc/sysctl.d
+    rm -f "$TUNE_DECLINED"
+    if [[ ! -f "$TUNE_BEFORE" ]]; then
+        local key value
+        for key in "${TUNE_KEYS[@]}"; do
+            value=$(sysctl -n "$key" 2>/dev/null | tr '\t' ' ' || true)
+            if [[ -n "$value" ]]; then
+                printf '%s = %s\n' "$key" "$value"
+            fi
+        done >"$TUNE_BEFORE"
+    fi
+    local bbr=0
+    modprobe tcp_bbr 2>/dev/null || true
+    if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+        bbr=1
+    fi
+    {
+        echo "# Written by kariz-manager: faster tunnels over long paths (docs/performance.md)."
+        echo "# Turn it off and get the values from before back: kariz-manager tune off"
+        echo "net.core.default_qdisc = fq"
+        if ((bbr)); then
+            echo "net.ipv4.tcp_congestion_control = bbr"
+        fi
+        echo "net.core.rmem_max = $(tune_at_least net.core.rmem_max $TUNE_BUFFER)"
+        echo "net.core.wmem_max = $(tune_at_least net.core.wmem_max $TUNE_BUFFER)"
+        echo "net.ipv4.tcp_rmem = $(tune_triple net.ipv4.tcp_rmem 4096 131072 $TUNE_BUFFER)"
+        echo "net.ipv4.tcp_wmem = $(tune_triple net.ipv4.tcp_wmem 4096 65536 $TUNE_BUFFER)"
+        echo "net.ipv4.tcp_mtu_probing = 1"
+        echo "net.ipv4.tcp_slow_start_after_idle = 0"
+        echo "net.ipv4.tcp_notsent_lowat = 131072"
+        echo "net.core.netdev_max_backlog = $(tune_at_least net.core.netdev_max_backlog 16384)"
+        echo "net.core.somaxconn = $(tune_at_least net.core.somaxconn 4096)"
+    } >"$TUNE_FILE.tmp"
+    mv "$TUNE_FILE.tmp" "$TUNE_FILE"
+    if ((bbr)); then
+        mkdir -p "$(dirname "$TUNE_MODULES")"
+        echo tcp_bbr >"$TUNE_MODULES"
+    fi
+    # A container (LXC, OpenVZ) may refuse some keys: the others are still set.
+    if ! sysctl -q -e -p "$TUNE_FILE" >/dev/null 2>&1; then
+        warn "Some network settings could not be set here (a container?). The rest are applied."
+    fi
+    if ((bbr)); then
+        ok "Network tuning is on: $(tune_cc), 32 MiB buffers, MTU probing."
+    else
+        ok "Network tuning is on: 32 MiB buffers, MTU probing (this kernel has no BBR)."
+    fi
+}
+
+# Removes the tuning and puts back the values from before it.
+tune_off() {
+    need_root
+    rm -f "$TUNE_FILE" "$TUNE_MODULES"
+    if [[ -f "$TUNE_BEFORE" ]]; then
+        sysctl -q -e -p "$TUNE_BEFORE" >/dev/null 2>&1 || true
+        rm -f "$TUNE_BEFORE"
+    fi
+    if [[ -d "$CONF_DIR" ]]; then
+        : >"$TUNE_DECLINED"
+    fi
+    ok "Network tuning is off: the settings from before it are back."
+}
+
+tune_status() {
+    if tune_is_on; then
+        kv "Tuning" "on: $(tune_cc), larger buffers ($TUNE_FILE)"
+    else
+        kv "Tuning" "off (turn it on: kariz-manager tune on)"
+    fi
+}
+
+# Install and update turn the tuning on, unless it was turned off on purpose.
+tune_default() {
+    if [[ -n "${KARIZ_NO_TUNE:-}" || -f "$TUNE_DECLINED" ]] || tune_is_on; then
+        return 0
+    fi
+    tune_on || warn "The network tuning could not be applied."
+}
+
+cmd_tune() {
+    case ${1:-status} in
+        on) tune_on ;;
+        off) tune_off ;;
+        status) tune_status ;;
+        *) die "tune: on | off | status" ;;
+    esac
+}
+
+screen_tune() {
+    tune_status
+    echo
+    if tune_is_on; then
+        if confirm "Turn the network tuning off (the settings from before it come back)?"; then
+            tune_off
+        fi
+    elif confirm "Turn the network tuning on (BBR, larger buffers, MTU probing)?"; then
+        tune_on
+    fi
+    return 0
 }
 
 # ---- Addresses ----
@@ -2040,6 +2200,7 @@ cmd_status() {
         return 0
     fi
     status_rows
+    tune_status
     if [[ -f "$PANEL_CONF" ]]; then
         panel_show "$(panel_host "")"
     fi
@@ -2098,8 +2259,9 @@ MENU_ROWS=(
     "aremove|10|Remove the agent|Disconnect from the panel; its tunnels keep running. Asks first."
     ""
     "#SYSTEM"
-    "logs|11|Live logs|Follow the panel's or the agent's log. Ctrl+C comes back here."
-    "uninstall|12|Uninstall Kariz|Remove what Kariz installed on this server. Asks first."
+    "tune|11|Network tuning|BBR and larger network buffers: faster tunnels over long paths. On or off."
+    "logs|12|Live logs|Follow the panel's or the agent's log. Ctrl+C comes back here."
+    "uninstall|13|Uninstall Kariz|Remove what Kariz installed on this server. Asks first."
     "exit|0|Exit|Close the menu. Run kariz-manager to open it again."
 )
 # The items whose number is drawn in red.
@@ -2543,6 +2705,7 @@ menu() {
             premove) run_screen cmd_panel uninstall ;;
             agent) run_screen screen_agent ;;
             aremove) run_screen screen_agent_remove ;;
+            tune) run_screen screen_tune ;;
             logs) run_screen screen_logs ;;
             uninstall) run_screen cmd_uninstall ;;
             exit) menu_goodbye ;;
@@ -2576,6 +2739,8 @@ usage() {
                                                here already is replaced by the new one)
   agent status | logs | remove
   status                                       what runs here, and this server's addresses
+  tune [on | off | status]                     BBR and larger network buffers (on after install;
+                                               off puts the settings from before back)
   tunnel-cert --domain D | --ip A [--email E]  a Let's Encrypt certificate for a wss tunnel (the
                                                panel runs this on the server the tunnel listens on)
 
@@ -2622,6 +2787,7 @@ main() {
         agent) shift && cmd_agent "$@" ;;
         --agent) shift && agent_join "$@" ;;
         status) cmd_status ;;
+        tune) shift && cmd_tune "$@" ;;
         tunnel-cert) shift && cmd_tunnel_cert "$@" ;;
         help | -h | --help) usage ;;
         *) usage && exit 1 ;;
