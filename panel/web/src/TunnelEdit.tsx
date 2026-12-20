@@ -12,6 +12,7 @@ import { EncryptionChoice, cipherOf, cipherReady } from "./EncryptionChoice";
 import { QuicObfs, obfsOf } from "./QuicObfs";
 import { KcpFields, emptyKcp, kcpFromSpec, kcpSpecOf, kcpToSpec } from "./PaqetFields";
 import { PerIpLimit, perIpOf } from "./PerIpLimit";
+import { PortPresets } from "./PortPresets";
 import { UdpFlows, udpFlowsOf } from "./UdpFlows";
 import { ProxyProtocol, proxyFromSpec, proxyOf } from "./ProxyProtocol";
 import type { ProxyChoice } from "./ProxyProtocol";
@@ -499,6 +500,17 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
               <label htmlFor="te-ports">{t("wz.ports")}</label>
               <input className="text mono" id="te-ports" dir="ltr" value={ports} placeholder="443, 8080-8090" onChange={(e) => setPorts(e.target.value)} />
               <span className="help">{t("wz.portsHelp")}</span>
+            </div>
+            <div className="wz-narrow">
+              <PortPresets
+                ports={ports}
+                protocol={protocol}
+                transport={transport}
+                onPick={(p, proto) => {
+                  setPorts(p);
+                  setProtocol(proto);
+                }}
+              />
             </div>
             <div className="port-chips" aria-live="polite">
               {parsed.forwards.slice(0, 40).map((f) => (

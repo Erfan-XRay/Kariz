@@ -14,6 +14,7 @@
 | [ترنسپورت‌ها](transports.md) | `tcp`، `tcpmux`، `ws`، `wss`، `quic`، `kcp`: هرکدام چطور کار می‌کند و کی به کار می‌آید |
 | [پروفایل‌ها](profiles.md) | `balanced`، `ultraspeed`، `gaming` و تغییر مقدارهایشان |
 | [UDP و بازی](udp-and-games.md) | قانون‌های UDP، مسیر datagram، دوبل‌کردن بسته، DSCP |
+| [VPN](vpn.md) | IKEv2، L2TP/IPsec، L2TP، WireGuard، OpenVPN، OpenConnect: پورت‌ها، NAT-T، ترنسپورت و MTU |
 | [پشت CDN](CDN.md) | `ws` / `wss` از راه Cloudflare یا ArvanCloud |
 | [شبکه‌های خصوصی (GRE، VXLAN)](networks.md) | آدرس خصوصی بین سرورها که هیچ‌وقت تکراری نمی‌شود |
 | [تست سرعت](speedtest.md) | سرعت، تأخیر و UDP از میان تانل زنده |

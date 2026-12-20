@@ -56,6 +56,46 @@ fn open_requests() {
     run(3, 20_000, 300, harness::open_request);
 }
 
+/// Found by the fuzzer: a PROXY v2 header for TCP over IPv6 whose addresses are IPv4-mapped.
+/// Kariz writes those as IPv4, so the request changes once on its first encoding.
+#[test]
+fn open_request_with_mapped_proxy_addresses() {
+    use kariz::proto::Open;
+    use kariz::proxy_header::{ProxyHeader, ProxyVersion};
+    let (source, destination) = (
+        "2001:db8::6".parse().unwrap(),
+        "2001:db8::7".parse().unwrap(),
+    );
+    let proxy = ProxyHeader {
+        version: ProxyVersion::V2,
+        source: std::net::SocketAddr::new(source, 60161),
+        destination: std::net::SocketAddr::new(destination, 1),
+    };
+    let mut bytes = Vec::new();
+    Open::tcp_proxied("", proxy).encode(&mut bytes);
+    // The same request as the peer may send it, with the addresses mapped from IPv4.
+    for (ip, mapped) in [
+        (source, "::ffff:0.0.2.6"),
+        (destination, "::ffff:255.50.235.235"),
+    ] {
+        let std::net::IpAddr::V6(ip) = ip else {
+            unreachable!()
+        };
+        let mapped: std::net::Ipv6Addr = mapped.parse().unwrap();
+        let at = bytes
+            .windows(16)
+            .position(|w| w == ip.octets())
+            .expect("the address is in the request");
+        bytes[at..at + 16].copy_from_slice(&mapped.octets());
+    }
+    let decoded = Open::decode(&bytes).unwrap();
+    assert!(
+        decoded.proxy.unwrap().source.is_ipv6(),
+        "the mapped form decodes as written"
+    );
+    harness::open_request(&bytes);
+}
+
 #[test]
 fn paqet_packets() {
     run(4, 20_000, 200, harness::paqet_packet);

@@ -20,6 +20,7 @@ import { Choice, More, noteOf, pairOf } from "./Choice";
 import { BenchPanel, benchLabel, isV6 } from "./Benchmark";
 import type { BenchChoice } from "./Benchmark";
 import { MUX_OPTIONAL, TRANSPORTS, joinTransport, transportLabel } from "./transport";
+import { PortPresets } from "./PortPresets";
 import { FIRST_TUNNEL_PORT, firstTunnelPort, freeTunnelPort, hostOf, portOf, portsInUse } from "./ports";
 
 export const PROFILES = ["balanced", "ultraspeed", "gaming"] as const;
@@ -592,6 +593,17 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                   <label htmlFor="wz-ports">{t("wz.ports")}</label>
                   <input className="text mono" id="wz-ports" dir="ltr" value={ports} placeholder="443, 8080-8090" onChange={(e) => setPorts(e.target.value)} />
                   <span className="help">{t("wz.portsHelp")}</span>
+                </div>
+                <div className="wz-narrow">
+                  <PortPresets
+                    ports={ports}
+                    protocol={protocol}
+                    transport={transport}
+                    onPick={(p, proto) => {
+                      setPorts(p);
+                      setProtocol(proto);
+                    }}
+                  />
                 </div>
                 <div className="port-chips" aria-live="polite">
                   {parsed.forwards.slice(0, 40).map((f) => (

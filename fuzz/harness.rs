@@ -43,16 +43,18 @@ pub fn ws_frames(data: &[u8]) {
     }
 }
 
-/// An open request (the payload of a mux SYN). What decodes encodes back to itself.
+/// An open request (the payload of a mux SYN). Encoding may normalize what was decoded (a
+/// PROXY header's IPv4-mapped IPv6 addresses come back as IPv4), but after one encoding it
+/// round-trips exactly.
 pub fn open_request(data: &[u8]) {
     if let Ok(open) = Open::decode(data) {
-        let mut out = Vec::new();
-        open.encode(&mut out);
-        assert_eq!(
-            Open::decode(&out).ok(),
-            Some(open),
-            "an open request did not round trip"
-        );
+        let mut once = Vec::new();
+        open.encode(&mut once);
+        let normal = Open::decode(&once).expect("an encoded open request did not decode");
+        let mut twice = Vec::new();
+        normal.encode(&mut twice);
+        assert_eq!(once, twice, "an open request did not round trip");
+        assert_eq!(Open::decode(&twice).ok(), Some(normal));
     }
 }
 
