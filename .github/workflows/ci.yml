@@ -320,6 +320,36 @@ jobs:
           path: panel/web/e2e-results
           retention-days: 7
 
+  # Coverage-guided fuzzing of what Kariz reads from the wire, a minute per target
+  # (fuzz/, docs/fuzzing.md). tests/robustness.rs runs the same bodies in test-core; this
+  # job looks further. Not a required check: a crash it finds is a bug to fix, not a block.
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - name: Fuzz each target
+        run: |
+          cd fuzz
+          for target in $(cargo fuzz list); do
+            echo "::group::$target"
+            cargo fuzz run "$target" -- -max_total_time=60 -rss_limit_mb=2048 -timeout=10
+            echo "::endgroup::"
+          done
+      - name: Keep what crashed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+          retention-days: 14
+
   # Known vulnerabilities in the dependencies (RustSec's advisory database). It runs on the
   # lock file, so it also catches an advisory published after the last change.
   audit:

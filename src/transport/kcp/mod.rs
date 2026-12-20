@@ -25,7 +25,8 @@
 //! Packets that were not sealed with the token get no answer at all.
 
 mod carrier;
-mod fec;
+#[doc(hidden)] // public for the fuzz targets and tests/robustness.rs
+pub mod fec;
 pub mod protect;
 
 use std::collections::{HashMap, VecDeque};
