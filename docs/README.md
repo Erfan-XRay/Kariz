@@ -25,6 +25,7 @@ animated diagrams and a live demo of the panel, in English and Persian:
 | [Paqet setup](paqet.md) | Raw TCP requirements, firewall rules and KCP tuning |
 | [Profiles](profiles.md) | `balanced`, `ultraspeed`, `gaming`, and overriding their values |
 | [UDP forwarding and games](udp-and-games.md) | UDP rules, the datagram path, packet duplication, DSCP |
+| [VPNs: L2TP/IPsec, IKEv2, L2TP](vpn.md) | the ports, NAT-T, the Windows registry value, transport and MTU |
 | [Performance](performance.md) | Measurements, tuning for speed, running the benchmarks |
 | [Running behind a CDN](CDN.md) | `ws` / `wss` through Cloudflare or ArvanCloud |
 | [Security](security.md) | What the token protects, encryption, what is visible on the wire |
