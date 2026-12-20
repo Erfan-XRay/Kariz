@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.9.0-beta.1 - 2026-12-20
+
+A beta of 2.9.0: faster tunnels on long paths, VPNs in one click, and checks against malformed traffic. Update
+the panel and the servers as usual; nothing changes on the wire, so servers on 2.8.x keep working
+with it.
+
+- **Network tuning on every server.** `install` and `update` now turn on BBR, fq, 32 MiB socket
+  buffers and path MTU probing (`/etc/sysctl.d/90-kariz.conf`). On a long, lossy path between two
+  countries this matters most for `tcp`, `tcpmux`, `ws` and `wss`. Values the server already had
+  that are larger are kept. `kariz-manager tune off` puts the old settings back at once and keeps
+  the tuning off. The menu has it as **11**, so Live logs is now **12** and Uninstall **13**
+  ([The manager script](docs/manager.md#network-tuning)).
+- **VPN presets in the tunnel wizard.** One click fills in the ports and protocol for IKEv2 and
+  L2TP/IPsec (UDP 500, 4500), L2TP (UDP 1701), WireGuard (UDP 51820), OpenVPN over UDP or TCP
+  (1194), and OpenConnect (TCP+UDP 443). The edit page has them too. A new guide,
+  [VPNs through Kariz](docs/vpn.md), covers NAT-T, the Windows registry value for L2TP/IPsec,
+  the transport and the MTU.
+- **Fewer system calls per packet.** On Linux, UDP forward rules and KCP listeners read up to 8
+  packets per call (`recvmmsg`), and KCP sends a round's packets together (`sendmmsg`). A quiet
+  rule allocates no more memory than before.
+- **Checked against malformed traffic.** Everything Kariz reads from the network (mux frames,
+  WebSocket upgrades and frames, open requests, Paqet packets, FEC shards) is fuzzed in CI and
+  tested with random input on every change ([Fuzzing](docs/fuzzing.md)). A new page,
+  [Profiling](docs/profiling.md), shows how to find where a server's CPU goes.
+- **A datagram numbered 2^64 - 1 is refused.** Found by the new fuzzing: such a number, which
+  no sender reaches, reset the replay window of the datagram path. Only a peer that holds the
+  token could send one.
+- Dependencies updated for RustSec advisories (serde_json, url, tokio).
+
 ## 2.8.5 - 2026-11-16
 
 Kariz installs and updates on servers that cannot reach GitHub (servers in Iran, where
