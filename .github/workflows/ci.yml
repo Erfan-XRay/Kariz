@@ -137,6 +137,21 @@ jobs:
         run: |
           sudo scripts/kariz.sh install --binary target/release/kariz --panel-binary target/release/kariz-panel
           kariz-manager help >/dev/null
+      - name: Network tuning is on after install, and off puts the settings back
+        run: |
+          test -f /etc/sysctl.d/90-kariz.conf
+          test "$(sysctl -n net.ipv4.tcp_congestion_control)" = bbr
+          test "$(sysctl -n net.core.rmem_max)" -ge 33554432
+          before=$(sudo awk -F' = ' '$1 == "net.core.rmem_max" { print $2 }' /etc/kariz/sysctl-before.conf)
+          sudo kariz-manager tune off
+          test ! -e /etc/sysctl.d/90-kariz.conf
+          test "$(sysctl -n net.core.rmem_max)" = "$before"
+          # Off stays off through an install, until it is turned on again.
+          sudo scripts/kariz.sh install --binary target/release/kariz --panel-binary target/release/kariz-panel
+          test ! -e /etc/sysctl.d/90-kariz.conf
+          sudo kariz-manager tune on
+          test -f /etc/sysctl.d/90-kariz.conf
+          sudo kariz-manager tune status | grep -q 'on:'
       - name: Two tunnels by hand, as the agent would write them
         run: |
           python3 -m http.server 18081 --bind 127.0.0.1 >/dev/null 2>&1 &
@@ -270,6 +285,7 @@ jobs:
           test ! -e /usr/local/bin/kariz-panel
           sudo kariz-manager uninstall --yes
           test ! -e /usr/local/bin/kariz
+          test ! -e /etc/sysctl.d/90-kariz.conf
       - if: failure()
         run: sudo journalctl -u 'kariz@*' -u kariz-panel -u kariz-agent --no-pager -n 200
 
