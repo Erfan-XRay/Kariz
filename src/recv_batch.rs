@@ -1,13 +1,11 @@
 //! Reading a UDP forward rule's socket: on Linux several packets per system call
 //! (`recvmmsg`), elsewhere one.
 //!
-//! The first packet of a call always has room for the largest UDP payload. More slots, of
-//! [`SLOT`] bytes each, are only allocated once the socket has shown a backlog (a call
-//! filled every slot it had), so a quiet rule keeps the one buffer it always had: a server
-//! with a thousand forwarded ports does not pay for batches it never uses. A packet larger
-//! than a slot that arrives behind another in the same call is cut short by the kernel and
-//! dropped here, as the network would drop it; payloads that large are rare over the
-//! internet (a path's MTU is about 1,500 bytes).
+//! Every slot has room for the largest UDP payload, so no packet is ever cut short. The
+//! slots after the first are only allocated once the socket has shown a backlog (a call
+//! filled every slot it had), and freed again after a long run of calls that read one
+//! packet each: a quiet rule keeps the one buffer it always had, so a server with a
+//! thousand forwarded ports does not pay for batches it does not use.
 
 use std::io;
 use std::net::SocketAddr;
@@ -16,18 +14,24 @@ use tokio::net::UdpSocket;
 
 /// Largest UDP payload: the first slot of every call.
 const FIRST: usize = 64 * 1024;
-/// The other slots of a call: a full-size Ethernet frame, and DNS's 4,096-byte answers.
+/// Every other slot of a call: the largest UDP payload too.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const SLOT: usize = 4096;
+const SLOT: usize = FIRST;
 /// Packets per call at most (the first slot and the others).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-const BATCH: usize = 16;
+const BATCH: usize = 8;
+/// Calls in a row that read one packet each before the extra slots are freed.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const QUIET_CALLS: u32 = 4096;
 
 pub struct Receiver {
     first: Box<[u8]>,
-    /// `(BATCH - 1) * SLOT` bytes once the socket has had a backlog; empty until then.
+    /// `(BATCH - 1) * SLOT` bytes while the socket has a backlog; empty otherwise.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     more: Vec<u8>,
+    /// Calls in a row that read a single packet.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    quiet: u32,
 }
 
 impl Receiver {
@@ -35,6 +39,7 @@ impl Receiver {
         Self {
             first: vec![0; FIRST].into_boxed_slice(),
             more: Vec::new(),
+            quiet: 0,
         }
     }
 
@@ -72,6 +77,15 @@ impl Receiver {
         if read == slots && self.more.is_empty() {
             // A backlog: the next calls read up to BATCH packets.
             self.more = vec![0; (BATCH - 1) * SLOT];
+        }
+        if read > 1 {
+            self.quiet = 0;
+        } else if !self.more.is_empty() {
+            self.quiet += 1;
+            if self.quiet >= QUIET_CALLS {
+                self.more = Vec::new();
+                self.quiet = 0;
+            }
         }
         Ok(())
     }
@@ -174,7 +188,19 @@ mod tests {
 
     #[tokio::test]
     async fn reads_a_burst_and_large_packets() {
-        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(20), bursts())
+            .await
+            .expect("packets were lost");
+    }
+
+    async fn bursts() {
+        // Room for every burst below, so none of it is dropped before it is read.
+        let std_socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket2::SockRef::from(&std_socket)
+            .set_recv_buffer_size(4 << 20)
+            .unwrap();
+        std_socket.set_nonblocking(true).unwrap();
+        let socket = UdpSocket::from_std(std_socket).unwrap();
         let addr = socket.local_addr().unwrap();
         let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let mut rx = Receiver::new();
@@ -201,6 +227,21 @@ mod tests {
         }
         for (i, (packet, _)) in got.iter().enumerate() {
             assert_eq!(packet[..], (i as u32).to_be_bytes());
+        }
+
+        // A burst of large packets: none is cut short, whichever slot it lands in.
+        got.clear();
+        for i in 0..40u8 {
+            sender.send_to(&vec![i; 8000], addr).unwrap();
+        }
+        while got.len() < 40 {
+            rx.recv(&socket, |p, from| got.push((p.to_vec(), from)))
+                .await
+                .unwrap();
+        }
+        for (i, (packet, _)) in got.iter().enumerate() {
+            assert_eq!(packet.len(), 8000);
+            assert!(packet.iter().all(|&b| b == i as u8));
         }
     }
 }

@@ -89,10 +89,10 @@ bottleneck with a 50 ms queue. Its TCP side models the sender's TCP, so loss slo
    install): it matters most for the TCP-based transports on long paths
    ([The manager script](manager.md#network-tuning)).
 
-Packet handling in Kariz itself: a UDP forward rule and a KCP listener read up to 16 packets
+Packet handling in Kariz itself: a UDP forward rule and a KCP listener read up to 8 packets
 per system call on Linux (`recvmmsg`), and a KCP connection sends the packets of one round of
 KCP together (`sendmmsg`). A quiet rule keeps a single buffer; the batch buffers are
-allocated once its socket has had a backlog.
+allocated once its socket has a backlog and freed when it has been quiet for a while.
 
 ## Running the benchmarks
 
