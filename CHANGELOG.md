@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.9.1 - 2026-12-20
+
+The stable release after 2.8.5, with everything of
+[2.9.0-beta.1](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#290-beta1---2026-12-20); there is no 2.9.0. Faster tunnels on long
+paths, VPNs in one click, and checks against malformed traffic. Nothing changes on the wire, so
+servers on 2.8.x keep working with it.
+
+- **Network tuning on every server.** `install` and `update` turn on BBR, fq, 32 MiB socket buffers
+  and path MTU probing (`/etc/sysctl.d/90-kariz.conf`). On a long, lossy path between two countries
+  this matters most for `tcp`, `tcpmux`, `ws` and `wss`. Values the server already had that are
+  larger are kept. `kariz-manager tune off` puts the old settings back at once and keeps the tuning
+  off. The menu has it as **11**, so Live logs is now **12** and Uninstall **13**
+  ([The manager script](https://github.com/Erfan-XRay/Kariz/blob/main/docs/manager.md#network-tuning)).
+- **VPN presets in the tunnel wizard.** One click fills in the ports and protocol for IKEv2 and
+  L2TP/IPsec (UDP 500, 4500), L2TP (UDP 1701), WireGuard (UDP 51820), OpenVPN over UDP or TCP (1194)
+  and OpenConnect (TCP+UDP 443). The edit page has them too. A new guide,
+  [VPNs through Kariz](https://github.com/Erfan-XRay/Kariz/blob/main/docs/vpn.md), covers NAT-T, the Windows registry value for L2TP/IPsec,
+  the transport and the MTU.
+- **Fewer system calls per packet.** On Linux, UDP forward rules and KCP listeners read up to 8
+  packets per call (`recvmmsg`), and KCP sends a round's packets together (`sendmmsg`). A quiet rule
+  allocates no more memory than before.
+- **Checked against malformed traffic.** Everything Kariz reads from the network (mux frames,
+  WebSocket upgrades and frames, open requests, Paqet packets, FEC shards) is fuzzed in CI and tested
+  with random input on every change ([Fuzzing](https://github.com/Erfan-XRay/Kariz/blob/main/docs/fuzzing.md)). It found one bug, fixed here: a
+  datagram numbered 2^64 - 1 reset the replay window of the datagram path (only a peer holding the
+  token could send one). A new page, [Profiling](https://github.com/Erfan-XRay/Kariz/blob/main/docs/profiling.md), shows where a server's CPU
+  goes.
+- Dependencies updated for RustSec advisories (serde_json, url, tokio).
+
 ## 2.9.0-beta.1 - 2026-12-20
 
 A beta of 2.9.0: faster tunnels on long paths, VPNs in one click, and checks against malformed traffic. Update
