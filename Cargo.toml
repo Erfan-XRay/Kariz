@@ -11,6 +11,7 @@ license-file = "LICENSE"
 # A plain `cargo build` at the root still builds only `kariz`.
 [workspace]
 members = ["panel"]
+exclude = ["fuzz"]
 
 # Password hashing is slow unoptimized; the panel tests hash a few passwords.
 [profile.dev.package.argon2]

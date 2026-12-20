@@ -34,8 +34,9 @@ script) the menu and the questions are numbered and read as lines.
 | **2** Status and addresses | what runs on this server, its addresses and the panel's address |
 | **3** to **8** Web panel | install the panel here, make a login link, set the admin password, change the domain or IP and its certificate (Let's Encrypt, or the files of one you have), change the panel's port, remove the panel |
 | **9**, **10** Agent | connect this server to a panel with a join code, or disconnect it |
-| **11** Live logs | follow the panel's or the agent's log |
-| **12** Uninstall Kariz | stops and removes what it installed |
+| **11** Network tuning | turns the [network tuning](#network-tuning) on or off |
+| **12** Live logs | follow the panel's or the agent's log |
+| **13** Uninstall Kariz | stops and removes what it installed |
 
 **No GitHub on your server?** Download the release on your own computer and install from the file:
 [install and update without GitHub](offline.md).
@@ -83,11 +84,39 @@ kariz-manager panel uninstall [--yes]
 kariz-manager --agent kz1_... [--yes]               # connect this server to a panel (the code is from the panel)
 kariz-manager agent status | logs | remove
 kariz-manager status                                # what runs here and this server's addresses
+kariz-manager tune [on | off | status]              # BBR and larger network buffers (on after install)
 ```
 
 A server that already has an agent can be joined to another panel with a new code: the manager
 says so, asks (`--yes` skips the question), removes the old agent, and starts the new one in its
 place. The old panel keeps listing that server as offline until you remove it there.
+
+## Network tuning
+
+Linux's network defaults are made for short paths. Between two countries, CUBIC (the default
+congestion control) slows down hard on the loss such a path has, and the default socket buffers
+cap one connection at a few Mbit/s once the round trip is long. `install` and `update` therefore
+write `/etc/sysctl.d/90-kariz.conf`:
+
+| Setting | Value | Why |
+|---|---|---|
+| `net.ipv4.tcp_congestion_control` | `bbr` (if the kernel has it) | keeps its speed on random loss, where CUBIC collapses |
+| `net.core.default_qdisc` | `fq` | paces what BBR sends |
+| `net.core.rmem_max`, `wmem_max` | 32 MiB | room for a long path's window (also QUIC's and KCP's socket buffers) |
+| `net.ipv4.tcp_rmem`, `tcp_wmem` | up to 32 MiB | the same for TCP, grown by the kernel as needed |
+| `net.ipv4.tcp_mtu_probing` | `1` | finds a working packet size when a path drops large packets silently (common inside other tunnels) |
+| `net.ipv4.tcp_slow_start_after_idle` | `0` | a connection that was quiet for a moment keeps its speed |
+| `net.ipv4.tcp_notsent_lowat` | 128 KiB | less data queued in the kernel: lower latency for every stream of a mux connection |
+| `net.core.netdev_max_backlog`, `somaxconn` | 16384, 4096 | bursts of packets and connections |
+
+Values the server already had that are larger are kept. The values from before are saved in
+`/etc/kariz/sysctl-before.conf`, so `kariz-manager tune off` (or **11** in the menu) puts them back
+at once, and install and update then leave the tuning off. `KARIZ_NO_TUNE=1` skips it for one
+install. In a container (LXC, OpenVZ) some of these cannot be set; the manager says so and applies
+the rest. `uninstall` removes the tuning too.
+
+This helps the TCP-based transports (`tcp`, `tcpmux`, `ws`, `wss`) the most; QUIC and KCP have their
+own congestion control and gain from the larger buffers.
 
 ## Update and uninstall
 

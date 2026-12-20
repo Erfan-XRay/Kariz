@@ -18,6 +18,7 @@ mod entry;
 mod exit;
 mod limit;
 mod listen;
+mod recv_batch;
 mod relay;
 pub mod speedtest;
 pub mod stats;
