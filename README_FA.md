@@ -5,6 +5,7 @@
 <p align="center">
   <a href="https://github.com/Erfan-XRay/Kariz/actions/workflows/ci.yml"><img src="https://github.com/Erfan-XRay/Kariz/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Erfan-XRay/Kariz/releases"><img src="https://img.shields.io/github/v/release/Erfan-XRay/Kariz?label=version&color=34d0c3" alt="آخرین نسخه"></a>
+  <a href="https://github.com/Erfan-XRay/Kariz/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Ferfan-xray.github.io%2FKariz%2Fdownloads.json" alt="تعداد دانلود"></a>
   <img src="https://img.shields.io/badge/rust-1.80%2B-e9c46a?logo=rust" alt="Rust 1.80+">
   <img src="https://img.shields.io/badge/platform-linux-12365e?logo=linux&logoColor=white" alt="Linux">
 </p>

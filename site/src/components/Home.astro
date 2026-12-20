@@ -2,7 +2,7 @@
 import Base from "../layouts/Base.astro";
 import TunnelDiagram from "./TunnelDiagram.astro";
 import Chooser from "./Chooser.astro";
-import { REPO, VERSION, href, num } from "../lib/site";
+import { DOWNLOADS, REPO, VERSION, count, href, num } from "../lib/site";
 import type { Lang } from "../lib/site";
 
 const { lang } = Astro.props as { lang: Lang };
@@ -10,6 +10,8 @@ const n = (x: string | number) => num(lang, x);
 const T = {
   en: {
     kicker: `Version ${VERSION}`,
+    downloads: DOWNLOADS === null ? "" : `${count("en", DOWNLOADS)} downloads`,
+    downloadsTitle: "Downloads of the release archives, all versions together",
     lead: "A fast, light tunnel between two servers, in Rust. Seven transports, TCP and UDP, games and CDNs, and a web panel with a live map. Water finds its way underground.",
     start: "Get started",
     scroll: "scroll: down the well",
@@ -48,6 +50,8 @@ const T = {
   },
   fa: {
     kicker: `نسخهٔ ${n(VERSION)}`,
+    downloads: DOWNLOADS === null ? "" : `${count("fa", DOWNLOADS)} دانلود`,
+    downloadsTitle: "دانلود آرشیوهای نسخه‌ها، همهٔ نسخه‌ها با هم",
     lead: "تانلی سریع و سبک بین دو سرور، نوشته‌شده با Rust. هفت ترنسپورت، TCP و UDP، بازی و CDN، و یک پنل وب با نقشهٔ زنده. آب، راهش را از زیر زمین پیدا می‌کند.",
     start: "شروع کار",
     scroll: "اسکرول: پایین چاه",
@@ -93,7 +97,15 @@ const T = {
       <div class="nojs-sky" aria-hidden="true"></div>
       <canvas data-hero-canvas aria-hidden="true"></canvas>
       <div class="hero-text" data-fade>
-        <p class="kicker">{T.kicker}</p>
+        <p class="kicker">
+          {T.kicker}
+          {T.downloads && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <a class="downloads" href={`${REPO}/releases`} title={T.downloadsTitle}>{T.downloads}</a>
+            </>
+          )}
+        </p>
         <h1 id="hero-title">Kariz</h1>
         <p class="lead">{T.lead}</p>
         <div class="actions">

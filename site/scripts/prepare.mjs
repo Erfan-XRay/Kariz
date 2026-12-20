@@ -63,4 +63,46 @@ rm(images);
 cp(path.join(repo, "docs/images"), images);
 // The card that link previews show (the repository's social image).
 cp(path.join(repo, "assets/social-preview.png"), path.join(site, "public/social-preview.png"));
+
+// How many times the release archives were downloaded, all releases together. Only the
+// `.tar.gz` files count: the install script fetches each archive's .sha256 and .sig too, which
+// would count every install three times. The total goes to the home page (through
+// .downloads.json, read by astro.config.mjs) and to public/downloads.json, a shields.io
+// endpoint for the README badge. Without the network (or with GitHub refusing), the site is
+// built without the number and the badge keeps its last published value.
+const API = "https://api.github.com/repos/Erfan-XRay/Kariz/releases?per_page=100&page=";
+async function countDownloads() {
+  const headers = { Accept: "application/vnd.github+json", "User-Agent": "kariz-site-build" };
+  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  let total = 0;
+  for (let page = 1; page <= 20; page++) {
+    const res = await fetch(API + page, { headers, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    const releases = await res.json();
+    for (const r of releases) {
+      for (const a of r.assets ?? []) if (a.name.endsWith(".tar.gz")) total += a.download_count;
+    }
+    if (releases.length < 100) return total;
+  }
+  return total;
+}
+/** 14803 -> "14.8k", 1234567 -> "1.2M": what the badge shows. */
+const compact = (n) =>
+  n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${+(n / 1e3).toFixed(1)}k` : String(n);
+const cache = path.join(site, ".downloads.json");
+const badge = path.join(site, "public/downloads.json");
+try {
+  const total = await countDownloads();
+  fs.writeFileSync(cache, `${JSON.stringify({ total, at: new Date().toISOString() })}\n`);
+  fs.writeFileSync(
+    badge,
+    `${JSON.stringify({ schemaVersion: 1, label: "downloads", message: compact(total), color: "34d0c3", cacheSeconds: 3600 })}\n`,
+  );
+  console.log(`downloads: ${total}`);
+} catch (e) {
+  rm(cache);
+  rm(badge);
+  console.warn(`downloads: not counted (${e.message}); the site is built without the number`);
+}
+
 console.log("site assets ready");
