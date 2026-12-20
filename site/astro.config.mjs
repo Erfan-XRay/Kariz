@@ -8,6 +8,9 @@ import { remarkReleaseVersion } from "./src/plugins/remark-release-version.mjs";
 const base = "/Kariz";
 // The version on the site is the program's, from the workspace manifest.
 const version = /^version = "([^"]+)"/m.exec(fs.readFileSync(new URL("../Cargo.toml", import.meta.url), "utf8"))?.[1] ?? "";
+// Release archive downloads, counted by scripts/prepare.mjs; null when it could not count them.
+const downloadsFile = new URL("./.downloads.json", import.meta.url);
+const downloads = fs.existsSync(downloadsFile) ? JSON.parse(fs.readFileSync(downloadsFile, "utf8")).total : null;
 
 export default defineConfig({
   site: "https://erfan-xray.github.io",
@@ -29,5 +32,5 @@ export default defineConfig({
       defaultColor: false,
     },
   },
-  vite: { server: { fs: { allow: [".."] } }, define: { __KARIZ_VERSION__: JSON.stringify(version) } },
+  vite: { server: { fs: { allow: [".."] } }, define: { __KARIZ_VERSION__: JSON.stringify(version), __KARIZ_DOWNLOADS__: JSON.stringify(downloads) } },
 });

@@ -6,6 +6,11 @@ export const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 export const REPO = "https://github.com/Erfan-XRay/Kariz";
 declare const __KARIZ_VERSION__: string;
 export const VERSION: string = __KARIZ_VERSION__;
+declare const __KARIZ_DOWNLOADS__: number | null;
+/** Downloads of the release archives, all releases together, when the site was built (null: not counted). */
+export const DOWNLOADS: number | null = __KARIZ_DOWNLOADS__;
+/** A count with its digit groups, in the language's digits: 14,803 / ۱۴٬۸۰۳. */
+export const count = (lang: Lang, n: number) => n.toLocaleString(lang === "fa" ? "fa-IR" : "en-US");
 
 /** A path on the site, in a language: href("fa", "/docs/panel/") */
 export const href = (lang: Lang, path = "/") => `${BASE}${lang === "fa" ? "/fa" : ""}${path}`;
