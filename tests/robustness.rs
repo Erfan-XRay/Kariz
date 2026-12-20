@@ -106,6 +106,13 @@ fn sealed_packets() {
     run(5, 5_000, 1500, harness::sealed_packets);
 }
 
+/// Found by the fuzzer: a datagram numbered `u64::MAX` overflowed the replay window.
+#[test]
+fn sealed_packet_with_the_last_number() {
+    harness::sealed_packets(&[0xff; 8]);
+    harness::sealed_packets(&[0xff; 40]);
+}
+
 #[test]
 fn fec_shards() {
     run(6, 5_000, 4096, harness::fec_shards);
