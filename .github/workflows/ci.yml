@@ -320,6 +320,44 @@ jobs:
           path: panel/web/e2e-results
           retention-days: 7
 
+  # Throughput of this change next to main's, on the same runner in alternating rounds,
+  # as a table in the run's summary (scripts/bench-compare.sh). It reports and never
+  # fails: shared runners vary too much for a hard limit. Not a required check.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    # The first comparison against a main without the benchmark filters runs every setup.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build this change and main
+        run: |
+          build() {
+            cargo test --release --test tunnel --no-run --message-format=json 2>/dev/null |
+              jq -r 'select(.profile.test == true and .target.name == "tunnel") | .executable' |
+              grep -v null | tail -n 1
+          }
+          cp "$(build)" "$RUNNER_TEMP/new"
+          git worktree add -q "$RUNNER_TEMP/main" "origin/${{ github.base_ref }}"
+          (cd "$RUNNER_TEMP/main" && cp "$(build)" "$RUNNER_TEMP/base")
+      - name: Compare
+        env:
+          KARIZ_BENCH_MIB: "64"
+          KARIZ_BENCH_SETUPS: tcp_direct,tcp_direct_aes,mux_direct,ws_direct,wss_direct,quic_direct,kcp_direct
+        run: |
+          {
+            echo "## Throughput: this change and main"
+            echo
+            echo "Localhost, one 2-vCPU runner, medians of 3 alternating rounds. Differences under"
+            echo "about 10 % are within the runner's noise."
+            echo
+            scripts/bench-compare.sh "$RUNNER_TEMP/base" "$RUNNER_TEMP/new" 3
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   # Coverage-guided fuzzing of what Kariz reads from the wire, a minute per target
   # (fuzz/, docs/fuzzing.md). tests/robustness.rs runs the same bodies in test-core; this
   # job looks further. Not a required check: a crash it finds is a bug to fix, not a block.

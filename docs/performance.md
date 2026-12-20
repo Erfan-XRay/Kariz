@@ -85,6 +85,14 @@ bottleneck with a 50 ms queue. Its TCP side models the sender's TCP, so loss slo
    over more TCP connections, each with its own congestion window.
 5. **For many connections,** raise the open-file limit (the systemd unit sets
    `LimitNOFILE=1048576`).
+6. **Keep the manager's network tuning on** (BBR, larger buffers, MTU probing; on after
+   install): it matters most for the TCP-based transports on long paths
+   ([The manager script](manager.md#network-tuning)).
+
+Packet handling in Kariz itself: a UDP forward rule and a KCP listener read up to 16 packets
+per system call on Linux (`recvmmsg`), and a KCP connection sends the packets of one round of
+KCP together (`sendmmsg`). A quiet rule keeps a single buffer; the batch buffers are
+allocated once its socket has had a backlog.
 
 ## Running the benchmarks
 
@@ -97,4 +105,12 @@ scripts/rss.sh tcpmux 100                                                  # mem
 ```
 
 `KARIZ_BENCH_ONLY=kcp` limits `lossy_link` and `game_traffic` to rows whose name
-contains `kcp`. `KARIZ_BENCH_LOSS=1` runs one loss rate.
+contains `kcp`. `KARIZ_BENCH_LOSS=1` runs one loss rate. `KARIZ_BENCH_MIB` (less than 256 MiB
+per setup) and `KARIZ_BENCH_SETUPS` (names, comma-separated) narrow `throughput`.
+
+**A change against main.** `scripts/bench-compare.sh BASE NEW [ROUNDS]` runs two builds of the
+benchmarks in alternating rounds and prints the medians side by side. CI runs it on every pull
+request and puts the table in the run's summary; it reports and does not fail, since shared
+runners vary by about 10 %.
+
+**Where the CPU goes on a real server:** [Profiling](profiling.md).
