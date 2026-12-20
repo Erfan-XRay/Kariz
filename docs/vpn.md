@@ -1,8 +1,8 @@
-# VPNs through Kariz: L2TP/IPsec, IKEv2, L2TP
+# VPNs through Kariz: IKEv2, L2TP/IPsec, L2TP, WireGuard, OpenVPN, OpenConnect
 
-A VPN server (strongSwan, libreswan, xl2tpd, Windows RRAS, a MikroTik) on the exit side, its
-clients connecting to the entry side. Kariz forwards UDP ports, and these VPNs run over UDP
-once NAT traversal is on, so no change to Kariz is needed.
+A VPN server (strongSwan, xl2tpd, WireGuard, OpenVPN, ocserv, a MikroTik, a panel that runs them)
+on the exit side, its clients connecting to the entry side. Kariz forwards the VPN's ports like
+any others: nothing in Kariz changes for a VPN.
 
 ## The ports
 
@@ -11,9 +11,15 @@ once NAT traversal is on, so no change to Kariz is needed.
 | IKEv2 | `500, 4500` |
 | L2TP/IPsec | `500, 4500` (L2TP's 1701 travels inside IPsec) |
 | L2TP without IPsec | `1701` (not encrypted by itself) |
+| WireGuard | `51820` (AmneziaWG: its own port) |
+| OpenVPN over UDP | `1194` |
+| OpenVPN over TCP | `1194`, TCP |
+| OpenConnect (ocserv) | `443`, TCP and UDP (DTLS on UDP; without it, TCP only and slower) |
 
-In the panel's tunnel wizard (and on a tunnel's edit page), **Fill in for a VPN** under the ports
-fills these in and sets the protocol to UDP. In a config file:
+These are the default ports; a server set to others needs those instead. In the panel's tunnel
+wizard (and on a tunnel's edit page), **Fill in for a VPN** under the ports fills them in and sets
+the protocol; the ports can still be edited. A tunnel carries one protocol setting for all its
+ports, so OpenVPN over UDP and over TCP are two tunnels (or one with TCP+UDP). In a config file:
 
 ```toml
 [[forward]]
@@ -45,6 +51,13 @@ sees its clients through the exit server's address, as from behind a NAT. IKE no
   IKEv2 on Windows, Android, iOS and macOS needs nothing.
 - **A client without NAT-T** (rare) needs raw ESP: carry it over a private network between the
   two servers ([GRE, VXLAN](networks.md)) with a DNAT rule of your own for protocol 50.
+
+## WireGuard, OpenVPN, OpenConnect
+
+Nothing special: the server sees its clients from the exit server's address, each on its own
+port, which these protocols handle. Set the clients' MTU lower inside a tunnel (WireGuard 1280,
+OpenVPN `tun-mtu 1400` with `mssfix`), and keep OpenVPN on UDP where the clients allow it: OpenVPN
+over TCP inside a TCP-based tunnel is TCP over TCP twice.
 
 ## The tunnel
 

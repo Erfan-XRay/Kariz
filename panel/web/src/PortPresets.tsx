@@ -1,12 +1,19 @@
 import { useApp } from "./store";
 
-/** Ports filled in one click for a service that needs a known set of them. */
-const PRESETS: { id: string; ports: string; protocol: string }[] = [
+/** Ports filled in one click for a VPN, with their default ports. Each can still be edited. */
+const PRESETS: { id: string; ports: string; protocol: "udp" | "tcp" | "tcp+udp" }[] = [
   // IKE (500) and NAT-T (4500): IKEv2, and L2TP/IPsec, whose L2TP (1701) rides inside IPsec.
   { id: "ipsec", ports: "500, 4500", protocol: "udp" },
   // L2TP without IPsec.
   { id: "l2tp", ports: "1701", protocol: "udp" },
+  { id: "wireguard", ports: "51820", protocol: "udp" },
+  { id: "openvpn-udp", ports: "1194", protocol: "udp" },
+  { id: "openvpn-tcp", ports: "1194", protocol: "tcp" },
+  // ocserv: TLS on TCP 443 and DTLS on UDP 443 (without UDP it falls back to TCP only).
+  { id: "openconnect", ports: "443", protocol: "tcp+udp" },
 ];
+
+const PROTOCOL_LABEL = { udp: "UDP", tcp: "TCP", "tcp+udp": "TCP+UDP" } as const;
 
 /** The same port list, whatever its spacing. */
 const same = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
@@ -15,8 +22,9 @@ const same = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/
 const DATAGRAM = ["quic", "kcp", "paqet", "auto"];
 
 /**
- * One-click port sets for VPNs (L2TP/IPsec, IKEv2, L2TP) under the ports field, and a note on the
- * transport when one is chosen: a VPN inside a TCP-based tunnel waits behind every lost packet.
+ * One-click port sets for VPNs (IKEv2, L2TP/IPsec, L2TP, WireGuard, OpenVPN, OpenConnect) under the
+ * ports field. With a UDP VPN on a TCP-based transport, a note: the VPN then waits behind every lost
+ * packet.
  */
 export function PortPresets({
   ports,
@@ -44,13 +52,15 @@ export function PortPresets({
             onClick={() => onPick(p.ports, p.protocol)}
           >
             {t(`preset.${p.id}`)}
-            <small dir="ltr">UDP {p.ports}</small>
+            <small dir="ltr">
+              {PROTOCOL_LABEL[p.protocol]} {p.ports}
+            </small>
           </button>
         ))}
       </div>
       {active && (
         <span className="help">
-          {t(`preset.${active.id}.d`)} {!DATAGRAM.includes(transport) && t("preset.transport")}{" "}
+          {t(`preset.${active.id}.d`)} {active.protocol !== "tcp" && !DATAGRAM.includes(transport) && t("preset.transport")}{" "}
           <a href={`https://erfan-xray.github.io/Kariz/${lang === "fa" ? "fa/" : ""}docs/vpn/`} target="_blank" rel="noopener noreferrer">
             {t("preset.guide")}
           </a>
