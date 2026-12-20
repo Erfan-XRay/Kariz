@@ -1,0 +1,201 @@
+//! Reading a UDP forward rule's socket: on Linux several packets per system call
+//! (`recvmmsg`), elsewhere one.
+//!
+//! The first packet of a call always has room for the largest UDP payload. More slots, of
+//! [`SLOT`] bytes each, are only allocated once the socket has shown a backlog (a call
+//! filled every slot it had), so a quiet rule keeps the one buffer it always had: a server
+//! with a thousand forwarded ports does not pay for batches it never uses. A packet larger
+//! than a slot that arrives behind another in the same call is cut short by the kernel and
+//! dropped here, as the network would drop it; payloads that large are rare over the
+//! internet (a path's MTU is about 1,500 bytes).
+
+use std::io;
+use std::net::SocketAddr;
+
+use bytes::Bytes;
+use tokio::net::UdpSocket;
+
+/// Largest UDP payload: the first slot of every call.
+const FIRST: usize = 64 * 1024;
+/// The other slots of a call: a full-size Ethernet frame, and DNS's 4,096-byte answers.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const SLOT: usize = 4096;
+/// Packets per call at most (the first slot and the others).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const BATCH: usize = 16;
+
+pub struct Receiver {
+    first: Box<[u8]>,
+    /// `(BATCH - 1) * SLOT` bytes once the socket has had a backlog; empty until then.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    more: Vec<u8>,
+}
+
+impl Receiver {
+    pub fn new() -> Self {
+        Self {
+            first: vec![0; FIRST].into_boxed_slice(),
+            more: Vec::new(),
+        }
+    }
+
+    /// Waits for packets and appends what one call read to `out` (at least one packet,
+    /// unless every packet it read was cut short).
+    #[cfg(not(target_os = "linux"))]
+    pub async fn recv(
+        &mut self,
+        socket: &UdpSocket,
+        out: &mut Vec<(Bytes, SocketAddr)>,
+    ) -> io::Result<()> {
+        let (n, from) = socket.recv_from(&mut self.first).await?;
+        out.push((Bytes::copy_from_slice(&self.first[..n]), from));
+        Ok(())
+    }
+
+    /// Waits for packets and appends what one call read to `out` (at least one packet,
+    /// unless every packet it read was cut short).
+    #[cfg(target_os = "linux")]
+    pub async fn recv(
+        &mut self,
+        socket: &UdpSocket,
+        out: &mut Vec<(Bytes, SocketAddr)>,
+    ) -> io::Result<()> {
+        use std::os::fd::AsRawFd;
+        let fd = socket.as_raw_fd();
+        let slots = 1 + self.more.len() / SLOT;
+        let read = socket
+            .async_io(tokio::io::Interest::READABLE, || {
+                self.recvmmsg(fd, slots, out)
+            })
+            .await?;
+        if read == slots && self.more.is_empty() {
+            // A backlog: the next calls read up to BATCH packets.
+            self.more = vec![0; (BATCH - 1) * SLOT];
+        }
+        Ok(())
+    }
+
+    /// One `recvmmsg` call that does not block; returns how many packets it read.
+    #[cfg(target_os = "linux")]
+    fn recvmmsg(
+        &mut self,
+        fd: std::os::fd::RawFd,
+        slots: usize,
+        out: &mut Vec<(Bytes, SocketAddr)>,
+    ) -> io::Result<usize> {
+        use std::mem::{size_of, zeroed};
+
+        // SAFETY: plain C structs, valid when zeroed.
+        let mut names: [libc::sockaddr_storage; BATCH] = unsafe { zeroed() };
+        let mut iov: [libc::iovec; BATCH] = unsafe { zeroed() };
+        let mut msgs: [libc::mmsghdr; BATCH] = unsafe { zeroed() };
+        iov[0] = libc::iovec {
+            iov_base: self.first.as_mut_ptr().cast(),
+            iov_len: self.first.len(),
+        };
+        for (i, chunk) in self.more.chunks_exact_mut(SLOT).take(slots - 1).enumerate() {
+            iov[i + 1] = libc::iovec {
+                iov_base: chunk.as_mut_ptr().cast(),
+                iov_len: SLOT,
+            };
+        }
+        for i in 0..slots {
+            let hdr = &mut msgs[i].msg_hdr;
+            hdr.msg_name = (&mut names[i] as *mut libc::sockaddr_storage).cast();
+            hdr.msg_namelen = size_of::<libc::sockaddr_storage>() as _;
+            hdr.msg_iov = &mut iov[i];
+            hdr.msg_iovlen = 1 as _;
+        }
+        // SAFETY: `msgs` describes `slots` buffers that live for the whole call, each
+        // with its own address storage.
+        let n = unsafe {
+            libc::recvmmsg(
+                fd,
+                msgs.as_mut_ptr(),
+                slots as _,
+                libc::MSG_DONTWAIT as _,
+                std::ptr::null_mut(),
+            )
+        };
+        if n < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let n = n as usize;
+        for i in 0..n {
+            let msg = &msgs[i];
+            if msg.msg_hdr.msg_flags & libc::MSG_TRUNC != 0 {
+                continue;
+            }
+            let Some(from) = socket_addr(&names[i]) else {
+                continue;
+            };
+            let len = msg.msg_len as usize;
+            let data = if i == 0 {
+                &self.first[..len]
+            } else {
+                &self.more[(i - 1) * SLOT..(i - 1) * SLOT + len]
+            };
+            out.push((Bytes::copy_from_slice(data), from));
+        }
+        Ok(n)
+    }
+}
+
+/// The address the kernel wrote for a received packet.
+#[cfg(target_os = "linux")]
+fn socket_addr(storage: &libc::sockaddr_storage) -> Option<SocketAddr> {
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+    match storage.ss_family as libc::c_int {
+        libc::AF_INET => {
+            // SAFETY: the family says the storage holds a sockaddr_in, which it is large
+            // and aligned enough for.
+            let a =
+                unsafe { &*(storage as *const libc::sockaddr_storage).cast::<libc::sockaddr_in>() };
+            let ip = Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr));
+            Some(SocketAddrV4::new(ip, u16::from_be(a.sin_port)).into())
+        }
+        libc::AF_INET6 => {
+            // SAFETY: as above, for a sockaddr_in6.
+            let a = unsafe {
+                &*(storage as *const libc::sockaddr_storage).cast::<libc::sockaddr_in6>()
+            };
+            let ip = Ipv6Addr::from(a.sin6_addr.s6_addr);
+            let port = u16::from_be(a.sin6_port);
+            Some(SocketAddrV6::new(ip, port, a.sin6_flowinfo, a.sin6_scope_id).into())
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reads_a_burst_and_large_packets() {
+        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = socket.local_addr().unwrap();
+        let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut rx = Receiver::new();
+        let mut got = Vec::new();
+
+        // One large packet first: it always fits.
+        sender.send_to(&vec![9u8; 60_000], addr).unwrap();
+        rx.recv(&socket, &mut got).await.unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0.len(), 60_000);
+        assert_eq!(got[0].1, sender.local_addr().unwrap());
+
+        // A burst, read in as few calls as the platform allows, in order, nothing lost.
+        got.clear();
+        for i in 0..200u32 {
+            sender.send_to(&i.to_be_bytes(), addr).unwrap();
+        }
+        while got.len() < 200 {
+            rx.recv(&socket, &mut got).await.unwrap();
+        }
+        for (i, (packet, _)) in got.iter().enumerate() {
+            assert_eq!(packet[..], (i as u32).to_be_bytes());
+        }
+    }
+}
