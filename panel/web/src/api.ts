@@ -103,6 +103,8 @@ export interface TunnelStatus {
     connected_secs?: number | null;
     connected: boolean;
     transport?: string | null;
+    /** The dialing side of an `auto` tunnel: the address its sessions go to now. */
+    remote?: string | null;
     sessions: number | null;
     rtt_ms: number | null;
     last_error: { secs_ago: number; text: string } | null;
@@ -127,6 +129,8 @@ export interface TunnelInfo {
   encryption?: string;
   listen: string | null;
   remote: string | null;
+  /** The other addresses an `auto` tunnel's dialing side may use, in order. */
+  fallback_remotes?: string[];
   forwards: { listen: string; target: string; protocol: string }[];
   active: boolean | null;
   status: TunnelStatus | null;
@@ -419,6 +423,8 @@ export interface PairRequest {
   profile?: string;
   listen: string;
   dial: string;
+  /** `auto` only: other addresses of the accepting server (`host:port`), in the order they are tried after `dial`. */
+  fallbacks?: string[];
   pool?: number;
   ws_path?: string;
   ws_host?: string;
@@ -456,6 +462,8 @@ export interface Spec {
   profile?: string;
   listen?: string;
   remote?: string;
+  /** `auto`, the dialing side: the addresses tried after `remote`, in order. */
+  fallback_remotes?: string[];
   pool?: number;
   ws_path?: string;
   ws_host?: string;

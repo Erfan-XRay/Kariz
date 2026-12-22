@@ -19,9 +19,10 @@ Unknown keys are errors, so a typo is caught rather than ignored.
 
 | Key | Values | Default | Notes |
 |---|---|---|---|
-| `transport` | `tcp`, `tcpmux`, `ws`, `wss`, `quic`, `kcp` | `tcp` | Same on both sides. See [Transports](transports.md). |
+| `transport` | `tcp`, `tcpmux`, `ws`, `wss`, `quic`, `kcp`, `paqet`, `auto` | `tcp` | Same on both sides. `auto` is *Smart* in the panel. See [Transports](transports.md). |
 | `listen` | `host:port` | | Listening side: entry in reverse mode, exit in direct mode. |
 | `remote` | `host:port` | | Dialing side: the other side's address (or a CDN edge). Resolved on every attempt. |
+| `fallback_remotes` | up to 3 `host:port` | none | Dialing side of `auto`: other addresses of the same server, in the order they are tried after `remote` ([more than one address](transports.md#more-than-one-address)). From 2.10. |
 | `token` | at least 16 characters | required | Same on both sides. Generate with `kariz token`. |
 | `encryption` | `auto`, `chacha20-poly1305`, `aes-256-gcm`, `none` | `auto` | `auto` dials with AES-256-GCM on CPUs with AES instructions, else ChaCha20-Poly1305, and accepts either. `none` only authenticates; set it on both sides or neither. `quic` always uses TLS 1.3: leave `auto`. |
 | `pool` | at least 1 | `8` | Reverse mode without mux: idle connections the exit keeps open. |

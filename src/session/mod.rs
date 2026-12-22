@@ -13,6 +13,7 @@ pub mod quic;
 pub mod quic;
 
 use std::io;
+use std::sync::Arc;
 
 use bytes::Bytes;
 
@@ -21,6 +22,24 @@ use quic::{QuicSession, QuicStream};
 
 pub use crate::mux::ResetReason;
 pub use manager::{is_full, maintain, SessionPool};
+
+/// The way a session of an `auto` tunnel took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Via {
+    pub transport: &'static str,
+    /// The address dialed; empty on the accepting side, which does not know it.
+    pub remote: Arc<str>,
+}
+
+impl Via {
+    /// What the accepting side knows: the transport.
+    pub fn accepted(transport: &'static str) -> Self {
+        Self {
+            transport,
+            remote: "".into(),
+        }
+    }
+}
 
 /// One tunnel connection carrying streams and datagrams.
 pub enum Session {
@@ -37,10 +56,10 @@ impl Session {
         }
     }
 
-    /// The transport an `auto` tunnel's session runs over; `None` for the others.
-    pub fn transport(&self) -> Option<&'static str> {
+    /// The way an `auto` tunnel's session took; `None` for the other tunnels.
+    pub fn via(&self) -> Option<&Via> {
         match self {
-            Self::Kmux(s) => s.transport(),
+            Self::Kmux(s) => s.via(),
             Self::Quic(_) => None,
         }
     }
@@ -112,6 +131,14 @@ impl Session {
         match self {
             Self::Kmux(s) => s.close_reason(),
             Self::Quic(s) => s.close_reason(),
+        }
+    }
+
+    /// Whether this side closed the session on purpose (not the peer or the network).
+    pub fn closed_locally(&self) -> bool {
+        match self {
+            Self::Kmux(s) => s.closed_locally(),
+            Self::Quic(_) => false,
         }
     }
 

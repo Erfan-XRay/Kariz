@@ -441,6 +441,10 @@ fn print_summary(config: &Config) {
     }
     if config.tunnel.transport == TransportKind::Auto {
         println!("  auto      : tcpmux, kcp and ws together; the dialing side moves to the one that gets through");
+        if !config.tunnel.fallback_remotes.is_empty() {
+            let remotes: Vec<&str> = config.remotes().collect();
+            println!("  remotes   : {} (in this order)", remotes.join(", "));
+        }
     }
     if matches!(
         config.tunnel.transport,

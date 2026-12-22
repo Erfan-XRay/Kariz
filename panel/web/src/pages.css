@@ -1622,3 +1622,21 @@ label.sp-opt { display: inline-flex; align-items: center; gap: var(--sp-2); min-
   .us-chart-wait { animation: none; }
 }
 .cal-arrow { display: inline-flex; }
+
+/* the ways a Smart tunnel may reach its server, in order */
+.paths { display: grid; gap: var(--sp-3); }
+.paths .arr-hint, .paths .arr-list { max-width: 640px; }
+.paths .arr-row { height: 56px; }
+.paths .arr-name { font-weight: 500; }
+.paths .addr-chips { margin-top: 0; }
+.paths-add { display: flex; gap: var(--sp-2); max-width: 420px; }
+.paths-add .text { flex: 1; min-width: 0; }
+.paths-add .btn { flex: none; }
+.td-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+@media (max-width: 520px) {
+  .paths .arr-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .paths .arr-grip, .paths .arr-move { width: 34px; height: 40px; }
+}
+@media (max-width: 520px) {
+  .paths .arr-name { font-size: 13px; }
+}

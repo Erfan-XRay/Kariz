@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **The `auto` transport is now *Smart* in the panel.** It is the same transport: `transport =
+  "auto"` stays in the config file, and tunnels you have need no change.
+- **A Smart tunnel can have several addresses, in your order.** Put the server's IPv6, its IPv4 and
+  its address on a private network in a list and drag them into the order you prefer. When the
+  first stops, the tunnel goes on over the next. In the config file it is
+  `tunnel.fallback_remotes`. Only the server that connects needs this version
+  ([More than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
+- **It comes back to the better way.** After a move, the ways before it are tried every 10 minutes,
+  and one that holds for 30 seconds is used again. Open connections are not cut.
+- **Fixed: Smart stayed on a transport that connected and then dropped every time.** Two quick drops
+  in a row now put that way aside for 10 minutes, longer each time up to 2 hours.
+- **Faster moves.** A way that does not answer in two seconds no longer holds the next one up.
+- **Telegram tells you when a Smart tunnel moved**, from which transport and address to which. The
+  tunnel's page marks the address in use, and so does `kariz status`.
+
 ## 2.9.1 - 2026-12-20
 
 The stable release after 2.8.5, with everything of

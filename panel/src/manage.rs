@@ -116,6 +116,10 @@ pub fn render(spec: &Spec, token: &str, cert_files: Option<(&Path, &Path)>) -> R
     if let Some(remote) = &spec.remote {
         tunnel.insert("remote".into(), text(remote));
     }
+    if !spec.fallback_remotes.is_empty() {
+        let list = spec.fallback_remotes.iter().map(|a| text(a)).collect();
+        tunnel.insert("fallback_remotes".into(), Value::Array(list));
+    }
     tunnel.insert("token".into(), text(token));
     if let Some(pool) = spec.pool {
         tunnel.insert("pool".into(), Value::Integer(i64::from(pool)));
@@ -319,6 +323,7 @@ fn plain_text(spec: &Spec) -> Result<()> {
     let fields = [&spec.role, &spec.mode, &spec.transport]
         .into_iter()
         .chain(optional.into_iter().flatten())
+        .chain(&spec.fallback_remotes)
         .chain(
             spec.forwards
                 .iter()
@@ -502,6 +507,7 @@ pub fn get(dir: &Path, name: &str) -> Result<Spec> {
         profile: Some(c.profile.name().to_owned()),
         listen: c.tunnel.listen.clone(),
         remote: c.tunnel.remote.clone(),
+        fallback_remotes: c.tunnel.fallback_remotes.clone(),
         token: None,
         pool: Some(u32::try_from(c.tunnel.pool).unwrap_or(8)),
         ws_path: c.tunnel.ws.as_ref().map(|w| w.path.clone()),
@@ -1751,6 +1757,33 @@ mod tests {
         assert_eq!(own, vec![("tcp", 3080), ("udp", 3080), ("tcp", 3081)]);
         let (text, _) = build(&Dir::new().0, &s, true).unwrap();
         assert!(text.contains("transport = \"auto\""));
+    }
+
+    #[test]
+    fn the_other_addresses_of_an_auto_tunnel_are_kept_in_order() {
+        let d = Dir::new();
+        let mut s = Spec {
+            name: "smart".into(),
+            role: "entry".into(),
+            mode: "direct".into(),
+            transport: "auto".into(),
+            remote: Some("[2001:db8::1]:3080".into()),
+            fallback_remotes: vec!["203.0.113.5:3080".into(), "10.77.0.2:3080".into()],
+            token: Some("b".repeat(48)),
+            forwards: vec![ForwardInfo {
+                listen: "0.0.0.0:2222".into(),
+                target: "127.0.0.1:22".into(),
+                protocol: "tcp".into(),
+            }],
+            ..Default::default()
+        };
+        put(&d.0, &s).unwrap();
+        let got = get(&d.0, "smart").unwrap();
+        assert_eq!(got.fallback_remotes, s.fallback_remotes);
+        // The core's own rules apply before anything is written.
+        s.transport = "kcp".into();
+        assert!(put(&d.0, &s).is_err());
+        assert_eq!(get(&d.0, "smart").unwrap().transport, "auto");
     }
 
     #[test]

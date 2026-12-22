@@ -123,6 +123,47 @@ test("the wizard asks for UDP clients per port only when the tunnel forwards UDP
   await page.keyboard.press("Escape");
 });
 
+test("a Smart tunnel takes several addresses and keeps the order they are put in", async ({ page }) => {
+  await signIn(page);
+  await goTo(page, "tunnels");
+  await page.locator(".page-band .btn-primary").click();
+  await page.locator("#wz-name").fill("smart-check");
+  await page.locator(".pick-list").nth(0).locator("button").nth(0).click();
+  await page.locator(".pick-list").nth(1).locator("button").nth(1).click();
+  await next(page);
+  await page.getByRole("button", { name: "Smart", exact: true }).click();
+  await next(page);
+  const port = String(await freePort());
+  await page.locator("#wz-port").fill(port);
+  const rows = () => page.locator(".paths .arr-name > span:first-child").allInnerTexts();
+  // Whatever the panel guessed goes: the test puts its own in.
+  while ((await rows()).length) await page.getByRole("button", { name: /^Remove / }).first().click();
+  const add = async (addr: string) => {
+    await page.locator("#wz-path").fill(addr);
+    await page.locator("#wz-path").press("Enter");
+  };
+  await next(page);
+  await expect(page.locator(".wz-step, .wz-foot").getByText(/Address of/).first()).toBeVisible();
+  await add("203.0.113.5");
+  await add("203.0.113.5:3080");
+  await expect(page.getByText(/Not an IP or a domain/)).toBeVisible();
+  await add("[2001:db8::5]");
+  await add("example.com");
+  expect(await rows()).toEqual(["203.0.113.5", "2001:db8::5", "example.com"]);
+  // IPv6 first, with its button; the domain goes.
+  await page.getByRole("button", { name: "Move 2001:db8::5 up" }).click();
+  await page.getByRole("button", { name: "Remove example.com" }).click();
+  expect(await rows()).toEqual(["2001:db8::5", "203.0.113.5"]);
+  await next(page);
+  await page.locator("#wz-ports").fill("4433");
+  await next(page);
+  // The review: the listening side takes IPv6 too, the other one has both, in this order.
+  const review = page.locator(".review");
+  await expect(review).toContainText(`[::]:${port}`);
+  await expect(review).toContainText(`[2001:db8::5]:${port} → 203.0.113.5:${port}`);
+  await page.keyboard.press("Escape");
+});
+
 test.describe("the tunnel", () => {
   test.skip(process.platform === "win32", "the tunnels' status comes over a Unix socket");
 

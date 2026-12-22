@@ -394,6 +394,7 @@ async fn tunnel(name: &str, path: &Path, services: &dyn Services) -> TunnelInfo 
                 encryption: String::new(),
                 listen: None,
                 remote: None,
+                fallback_remotes: Vec::new(),
                 forwards: Vec::new(),
                 active: None,
                 status: None,
@@ -411,6 +412,7 @@ async fn tunnel(name: &str, path: &Path, services: &dyn Services) -> TunnelInfo 
         encryption: config.tunnel.encryption.name().to_owned(),
         listen: config.tunnel.listen.clone(),
         remote: config.tunnel.remote.clone(),
+        fallback_remotes: config.tunnel.fallback_remotes.clone(),
         forwards: config
             .forward
             .iter()
