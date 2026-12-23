@@ -2,7 +2,7 @@
 //! gets the same 404 page a plain nginx gives, so a scanner learns nothing.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -150,6 +150,28 @@ async fn version(State(_): State<AppState>) -> impl IntoResponse {
     Json(json!({ "name": "kariz-panel", "version": crate::version() }))
 }
 
+static PAGE_POLICY: LazyLock<HeaderValue> = LazyLock::new(|| {
+    let policy = page_policy(crate::donate::DONATE_URL);
+    HeaderValue::from_str(&policy).expect("a header value")
+});
+
+/// The app loads nothing from anywhere else. Its one form that leaves the panel is the donation
+/// (`donate`, if set), which answers with a redirect to the payment gateway; browsers hold that
+/// to `form-action` too.
+fn page_policy(donate: &str) -> String {
+    let forms = if donate.is_empty() {
+        String::new()
+    } else {
+        format!(" {donate} https://nowpayments.io https://*.nowpayments.io")
+    };
+    format!(
+        "default-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; \
+         img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; \
+         worker-src 'none'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
+         form-action 'self'{forms}"
+    )
+}
+
 /// A file of the web app, or its index page for a path the app handles itself.
 async fn asset(uri: Uri) -> Response<Body> {
     let wanted = uri.path().trim_start_matches('/');
@@ -183,15 +205,7 @@ async fn asset(uri: Uri) -> Response<Body> {
     };
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     // The app loads nothing from anywhere else, and cannot be framed.
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "default-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; \
-             img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; \
-             worker-src 'none'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
-             form-action 'self'",
-        ),
-    );
+    headers.insert(header::CONTENT_SECURITY_POLICY, PAGE_POLICY.clone());
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -343,6 +357,16 @@ async fn serve_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_donation_form_may_leave_the_panel() {
+        assert!(page_policy("").ends_with("form-action 'self'"));
+        let with = page_policy("https://donate.example");
+        assert!(with.contains("connect-src 'self';"));
+        assert!(with.ends_with(
+            "form-action 'self' https://donate.example https://nowpayments.io https://*.nowpayments.io"
+        ));
+    }
     use axum::http::Request;
     use tower::ServiceExt;
 

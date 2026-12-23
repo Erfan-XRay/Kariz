@@ -36,6 +36,13 @@ bc1qc4cgy5etuwj2375c5zqma7xmjtk59s5s49rfp5
 Check the first and the last characters of the address you pasted against the ones above
 before you send.
 
+## The goal in the panel
+
+The panel's menu can show a goal for the next release. **Support** there takes any amount from $1 and
+goes on, in a new tab, to the NOWPayments gateway; you can add a message, such as a feature you would
+like. What is given over a goal counts for the next one. The × on the card hides it, and
+**Settings > Updates** keeps the way in.
+
 ## Other ways to help
 
 Money is not the only thing that keeps a project alive:

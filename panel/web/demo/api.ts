@@ -609,6 +609,8 @@ const fake: typeof api = {
   },
 
   // ---- the settings
+  // The sums of real people's donations are not something to make up: the demo shows none.
+  donate: async () => ({ url: null, goal: null }),
   update: async () => update(),
   checkUpdate: async () => {
     await sleep(700);

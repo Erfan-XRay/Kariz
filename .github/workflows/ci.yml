@@ -30,6 +30,12 @@ jobs:
       # The web panel (panel/); without its web app built, the binary embeds a placeholder
       # page, which is all a lint needs.
       - run: cargo clippy -p kariz-panel --all-targets -- -D warnings
+      # The donation Worker (donate/), which has no packages to install.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test
+        working-directory: donate
 
   # The core's tests and the panel's run side by side: each takes a few minutes.
   test-core:

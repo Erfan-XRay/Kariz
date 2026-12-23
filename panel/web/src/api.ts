@@ -57,6 +57,19 @@ export interface UsageSeries {
   rows: [number, UsageRow][];
 }
 
+/** The donation goal of the next release, in US dollars (`crate::donate`). */
+export interface Goal {
+  version: string;
+  goal: number;
+  raised: number;
+}
+
+export interface Donate {
+  /** Where the donation form goes; null when this build has no such place. */
+  url: string | null;
+  goal: Goal | null;
+}
+
 export interface SessionInfo {
   authenticated: boolean;
   has_password: boolean;
@@ -735,6 +748,7 @@ export const api = {
   setLinkMtu: (id: string, choice: { measure: true } | { mtu: number }) => call<MtuSet>("POST", "networks/links/mtu", { id, ...choice }),
   /** `v6`: the IPv6 address for links over IPv6 (else the address of IPv4 links). Empty: back to the one it is known by. */
   setAddress: (id: string, addr: string, v6 = false) => call<object>("POST", "servers/address", { id, addr, v6 }),
+  donate: () => call<Donate>("GET", "donate"),
   update: () => call<UpdateStatus>("GET", "update"),
   checkUpdate: () => call<UpdateStatus>("POST", "update/check", {}),
   updateSettings: (body: { channel?: "stable" | "beta"; auto?: boolean }) => call<UpdateStatus>("POST", "update/settings", body),

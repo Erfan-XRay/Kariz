@@ -1,0 +1,29 @@
+# The donation Worker (README.md says how to set it up). Secrets are never written here.
+name = "kariz-donate"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# The goals in order; the last one is the one the panel shows. What a goal got over its target
+# goes on to the next. `extra` (optional, in dollars) counts donations made straight to a wallet.
+GOALS = '[{"version":"3.1","usd":30}]'
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kariz-donate"
+# `npx wrangler d1 create kariz-donate` prints it.
+database_id = "f9701bc5-ea19-41be-b929-358d8c778f47"
+
+# Ten tries to pay a minute from one address.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "3100"
+simple = { limit = 10, period = 60 }
+
+# Sends again what Telegram did not take, and forgets donations that were never paid.
+[triggers]
+crons = ["23 * * * *"]
+
+# Nobody's address or message is kept in logs.
+[observability]
+enabled = false
