@@ -1,10 +1,19 @@
 # Changelog
 
-## Unreleased
+## 3.0.1 - 2026-12-23
 
+A small release after 3.0.0 for the panel: the Map with many tunnels, mostly on a phone, and a landscape
+behind the pages. Nothing changes on the wire or in the config files, so your tunnels need no change and
+servers on 3.0.0 and 2.9.x keep working with it.
+
+- **A landscape behind the pages.** The panel now stands on the land over its qanat: a line of wells that
+  goes off to the horizon under a night sky, or in the first light with Dawn. The cards stay solid, so
+  nothing is harder to read; the Map has only the sky, and the logs and the tunnel wizard a fainter
+  view. It is drawn, not a picture to download, and the low-power switch stops what moves in it.
 - **The Map stays readable with many tunnels.** With more than ten, the tunnels share levels, the map
   grows taller, and the names are no longer drawn over each other: choose a server to see its tunnels
-  with their names and speeds, or a tunnel to see its details. A broken tunnel always has its name.
+  with their names and speeds, or a tunnel to see its details. While nothing is
+  chosen, a broken tunnel has its name.
 - **On a phone, tapping the Map works**: the first tap shows the details, the second opens the page.
 - **The Map has a line for the connections too**, next to the traffic, each right under its number.
 - **The donation goal stays in the menu.** Its card has no × any more, and it also shows in smaller
