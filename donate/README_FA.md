@@ -7,7 +7,7 @@
 1. فرم پنل (یا صفحه‌ی خود Worker) مبلغ و پیام اختیاری را به اینجا می‌فرستد.
 2. ‏Worker برای مبلغ در NOWPayments فاکتور می‌سازد و مرورگر را به آن می‌فرستد. پول مستقیم به حساب NOWPayments می‌رود.
 3. وقتی پرداخت تأیید شد، NOWPayments یک اعلان امضاشده می‌فرستد. پرداخت یک بار شمرده می‌شود و پیام به یک چت خصوصی تلگرام می‌رود و بعد از اینجا پاک می‌شود.
-4. هر ساعت `.github/workflows/goal.yml` جمع را در `goal.json` روی شاخه‌ی `live-data` می‌گذارد. پنل‌ها همان فایل را می‌خوانند، پس آدرس سرور کسی به Worker نمی‌رسد.
+4. بعد Worker فایل `.github/workflows/goal.yml` را اجرا می‌کند تا جمع را در `goal.json` روی شاخه‌ی `live-data` بگذارد. پنل‌ها همان فایل را می‌خوانند، پس آدرس سرور کسی به Worker نمی‌رسد. ‏Worker هر ساعت نگاه می‌کند که فایل عقب نمانده باشد و اگر لازم بود دوباره اجرایش می‌کند. زمان‌بندی خود GitHub هم هست، ولی گاهی چند ساعت جا می‌اندازد.
 
 ## راه‌اندازی
 
@@ -32,11 +32,13 @@ npx wrangler secret put NOWPAYMENTS_API_KEY
 npx wrangler secret put NOWPAYMENTS_IPN_SECRET
 npx wrangler secret put TELEGRAM_TOKEN
 npx wrangler secret put TELEGRAM_CHAT
+npx wrangler secret put GITHUB_TOKEN
 ```
 
 - کلید API و IPN secret از داشبورد NOWPayments می‌آیند. کیف پول تسویه هم باید آنجا تنظیم شده باشد.
 - توکن را [@BotFather](https://t.me/BotFather) می‌دهد. یک بات جدا بسازید، نه بات یکی از پنل‌ها.
 - ‏`TELEGRAM_CHAT` شماره‌ی چت شماست. اول خودتان به بات پیام بدهید، چون بات نمی‌تواند چت را شروع کند.
+- ‏`GITHUB_TOKEN` یک [توکن fine-grained](https://github.com/settings/personal-access-tokens/new) فقط برای همین مخزن است، با دسترسی **Actions: Read and write** و نه چیز دیگر. وقتی منقضی شد یکی تازه بسازید؛ تا آن موقع فقط زمان‌بندی GitHub فایل را به‌روز می‌کند.
 
 آدرس Worker را باز کنید و یک مبلغ کم بدهید. وقتی در `/goal.json` و تلگرام دیده شد، آدرس را (`https://...` بدون اسلش آخر) در `DONATE_URL` در فایل `panel/src/donate.rs` بنویسید. پنل‌ها از نسخه‌ی بعد هدف را نشان می‌دهند.
 

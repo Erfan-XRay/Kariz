@@ -5,6 +5,8 @@
 import { page } from "./page.js";
 
 const API = "https://api.nowpayments.io/v1";
+/** Its workflow goal.yml writes goal.json, the file panels read. */
+const REPO = "Erfan-XRay/Kariz";
 const WEEK = 7 * 24 * 3600;
 const MAX_MESSAGE = 1000;
 const MAX_CONTACT = 100;
@@ -46,6 +48,36 @@ async function goalNow(env) {
      ) GROUP BY version`,
   ).all();
   return currentGoal(goalsOf(env), Object.fromEntries(results.map((r) => [r.version, r.cents])));
+}
+
+/** Starts goal.yml, so panels see a payment without waiting for GitHub's own timer, which can skip hours. */
+async function publish(env) {
+  if (!env.GITHUB_TOKEN) return;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/goal.yml/dispatches`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        accept: "application/vnd.github+json",
+        "content-type": "application/json",
+        "user-agent": "kariz-donate",
+      },
+      body: JSON.stringify({ ref: "main" }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) throw new Error(`answered ${res.status}`);
+  } catch (e) {
+    console.error(`github: ${e.message}`);
+  }
+}
+
+/** Whether the file panels read says what the goal is now. */
+async function published(env) {
+  const res = await fetch(`https://raw.githubusercontent.com/${REPO}/live-data/goal.json`, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) return false;
+  const file = await res.json();
+  const goal = (await goalNow(env)) ?? {};
+  return ["version", "goal", "raised"].every((k) => file[k] === goal[k]);
 }
 
 // ---------------------------------------------------------------- the form
@@ -195,7 +227,7 @@ async function paid(request, env) {
        ON CONFLICT (id) DO UPDATE SET cents = CASE WHEN excluded.cents = 0 THEN 0 ELSE max(cents, excluded.cents) END`,
     ).bind(String(body.payment_id), body.order_id, cents),
   ]);
-  if (cents > 0) await notify(env, body.order_id);
+  await Promise.all([publish(env), cents > 0 && notify(env, body.order_id)]);
   return new Response("ok");
 }
 
@@ -240,6 +272,8 @@ async function hourly(env) {
     "SELECT id FROM donations WHERE notified = 0 AND id IN (SELECT donation FROM payments WHERE cents > 0) LIMIT 20",
   ).all();
   for (const { id } of results) await notify(env, id);
+  // A start that GitHub did not take, or a goal changed by a deploy.
+  if (env.GITHUB_TOKEN && !(await published(env).catch(() => false))) await publish(env);
 }
 
 // ---------------------------------------------------------------- the addresses
