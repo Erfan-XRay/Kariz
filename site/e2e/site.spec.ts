@@ -210,6 +210,21 @@ async function signIn(demo: FrameLocator) {
   await expect(demo.locator("#app.is-on")).toBeVisible({ timeout: 15_000 });
 }
 
+test("without a graphics card the gallery is a still picture, and the walk goes on", async ({ page }) => {
+  await page.addInitScript(() => {
+    const ask = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (name: number) {
+      return name === 0x9246 ? "ANGLE (Google, Vulkan (SwiftShader Device), SwiftShader driver)" : ask.call(this, name);
+    };
+  });
+  for (const path of ["/", "/demo/index.html?lang=en"]) {
+    await page.goto(`${B}${path}`);
+    await expect(page.locator("picture img").first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.locator(".is-live")).toHaveCount(0);
+  }
+});
+
 for (const [path, lang, dir, wizard, theme] of [
   ["/try/", "en", "ltr", "New tunnel", "dawn"],
   ["/fa/try/", "fa", "rtl", "تانل تازه", "night"],
