@@ -1,7 +1,8 @@
 ---
 // A guided tour of the panel: the live demo beside a list of steps. Each step takes the demo
-// to the screen it talks about and rings the part to look at. The demo is the prototype
-// (same origin), driven through the `K` object it shares between its own scripts.
+// to the screen it talks about and rings the part to look at. The demo is the panel itself with
+// sample data (panel/web/demo, same origin), driven the way a visitor does: by its addresses
+// (`#/servers`), its sign-in form and its buttons.
 import DocsShell from "./DocsShell.astro";
 import { href } from "../lib/site";
 import type { Lang } from "../lib/site";
@@ -9,9 +10,10 @@ import type { Lang } from "../lib/site";
 const { lang } = Astro.props as { lang: Lang };
 interface Step {
   id: string;
+  /** The page of the panel, as in its address after `#/`. */
   page?: string;
-  param?: string;
-  hi?: string;
+  /** The part to ring. */
+  hi: string;
   wizard?: boolean;
   title: string;
   text: string;
@@ -30,15 +32,15 @@ const T = {
     more: "The same in words, with every detail:",
     moreLink: "Using the panel",
     steps: [
-      { id: "signin", hi: "#pw-wrap", title: "Sign in", text: "The manager printed a one-time link on the server: open it and you are in. In the demo the password is kariz. With Show me, the tour signs in for you and you watch the descent into the panel." },
-      { id: "map", page: "map", hi: "#main", title: "The map", text: "Every server is a well on the horizon, every tunnel a channel of water between two of them. Flowing water is traffic; a dashed empty channel is a stopped tunnel; a red pulse is a broken one. Hover a channel for its numbers." },
-      { id: "servers", page: "servers", hi: "#srv-add", title: "Add your servers", text: "Servers lists every server with its CPU, memory and network. Add server gives a join code and one command to run on the new server; it appears here within seconds, and opens no port." },
-      { id: "tunnels", page: "tunnels", hi: "#tn-new", title: "Your tunnels", text: "Tunnels lists every tunnel with its two servers, transport, state and traffic. New tunnel opens the wizard." },
-      { id: "wizard", page: "tunnels", wizard: true, hi: ".wizard, #wizard, [role=dialog]", title: "The wizard", text: "Five short steps: servers, kind, connection, ports, build. Each question explains itself, the defaults suit most paths, and if anything fails while building, both servers are put back as they were." },
-      { id: "detail", page: "tunnel", param: "backup", hi: ".diagnosis", title: "When something is wrong", text: "Open a tunnel to see both sides, its charts and its ports. A broken tunnel says why in plain words, and what to try. From here: edit, stop, restart, a new token, a speed test, delete." },
-      { id: "logs", page: "logs", hi: "#main", title: "Logs and events", text: "Pick a tunnel and read both of its sides interleaved by time, filtered by level or text, following as they come. Events lists servers going offline and tunnels losing their connection, and coming back." },
-      { id: "settings", page: "settings", hi: "#bk-down", title: "Settings", text: "The password, one-time links, every signed-in device with Revoke, the backup (one file locked with your passphrase), updates for the panel and every server, and the look." },
-      { id: "bar", page: "map", hi: ".search-btn", title: "Handy things", text: "Ctrl+K searches pages and commands. The top bar switches Persian and English, Night and Dawn, and a low-power mode that stops the animation. Everything works on a phone too." },
+      { id: "signin", hi: ".login-field", title: "Sign in", text: "The manager printed a one-time link on the server: open it and you are in. In the demo the password is kariz. With Show me, the tour signs in for you and you go down the well into the panel." },
+      { id: "map", page: "map", hi: ".scene", title: "The map", text: "What needs a look comes first, then the map. Every server is a well on the horizon, every tunnel a channel of water between two of them. Flowing water is traffic; a dashed empty channel is a stopped tunnel; a red pulse is a broken one. Hover a channel for its numbers." },
+      { id: "servers", page: "servers", hi: ".page-band .btn-primary", title: "Add your servers", text: "Servers lists every server with its CPU, memory and network. Add server gives a join code and one command to run on the new server; it appears here within seconds, and opens no port." },
+      { id: "tunnels", page: "tunnels", hi: ".page-band .btn-primary", title: "Your tunnels", text: "Tunnels lists every tunnel with its two servers, transport, state and traffic. New tunnel opens the wizard." },
+      { id: "wizard", page: "tunnels", wizard: true, hi: ".wizard .wz-step", title: "The wizard", text: "Four short steps: servers, ports, connection, build. Each question explains itself, the defaults suit most paths, and if anything fails while building, both servers are put back as they were." },
+      { id: "detail", page: "tunnels/backup", hi: ".diagnosis", title: "When something is wrong", text: "Open a tunnel to see both sides, its charts and its ports. A broken tunnel says why in plain words, and what to try. From here: edit, stop, restart, a new token, a speed test, delete." },
+      { id: "logs", page: "logs", hi: ".log-card", title: "Logs and events", text: "Pick a tunnel and read both of its sides interleaved by time, filtered by level or text, following as they come. Events lists servers going offline and tunnels losing their connection, and coming back." },
+      { id: "settings", page: "settings/bak", hi: "#set-bak", title: "Settings", text: "The password, one-time links, every signed-in device with Revoke, the backup (one file locked with your passphrase), updates for the panel and every server, and the look." },
+      { id: "bar", page: "map", hi: ".search-btn", title: "Handy things", text: "Ctrl+K searches pages and commands. The top bar switches Persian and English, Night and Dawn. A low-power mode, in Settings and in Ctrl+K, stops the animation. On a phone the menu is a bar at the bottom." },
     ] as Step[],
   },
   fa: {
@@ -54,15 +56,15 @@ const T = {
     more: "همین‌ها به‌صورت نوشته، با همهٔ جزئیات:",
     moreLink: "کار با پنل",
     steps: [
-      { id: "signin", hi: "#pw-wrap", title: "ورود", text: "مدیر روی سرور یک لینک یک‌بارمصرف چاپ کرد: بازش کنید و وارد شده‌اید. در دمو رمز kariz است. با «نشانم بده»، تور به‌جای شما وارد می‌شود و فرود به داخل پنل را می‌بینید." },
-      { id: "map", page: "map", hi: "#main", title: "نقشه", text: "هر سرور یک چاه روی افق است و هر تانل مجرای آبی بین دو تا از آن‌ها. آب روان ترافیک است؛ مجرای خالی و خط‌چین تانل متوقف است؛ نبض قرمز یعنی خراب. برای دیدن عددها روی یک مجرا نگه دارید." },
-      { id: "servers", page: "servers", hi: "#srv-add", title: "سرورهایتان را اضافه کنید", text: "«سرورها» هر سرور را با CPU، حافظه و شبکه‌اش نشان می‌دهد. «افزودن سرور» یک کد پیوستن و یک دستور می‌دهد که روی سرور تازه اجرا می‌کنید؛ در چند ثانیه اینجا ظاهر می‌شود و هیچ پورتی باز نمی‌کند." },
-      { id: "tunnels", page: "tunnels", hi: "#tn-new", title: "تانل‌هایتان", text: "«تانل‌ها» هر تانل را با دو سرورش، ترنسپورت، وضعیت و ترافیکش نشان می‌دهد. «تانل تازه» ویزارد را باز می‌کند." },
-      { id: "wizard", page: "tunnels", wizard: true, hi: ".wizard, #wizard, [role=dialog]", title: "ویزارد", text: "پنج گام کوتاه: سرورها، نوع، اتصال، پورت‌ها، ساخت. هر پرسش خودش را توضیح می‌دهد، پیش‌فرض‌ها برای بیشتر مسیرها درست‌اند، و اگر در ساخت چیزی شکست بخورد هر دو سرور به حالت قبل برمی‌گردند." },
-      { id: "detail", page: "tunnel", param: "backup", hi: ".diagnosis", title: "وقتی چیزی خراب است", text: "یک تانل را باز کنید تا هر دو سمت، نمودارها و پورت‌هایش را ببینید. تانل خراب با کلمه‌های ساده می‌گوید چرا و چه چیزی را امتحان کنید. از همین‌جا: ویرایش، توقف، راه‌اندازی دوباره، token تازه، تست سرعت، حذف." },
-      { id: "logs", page: "logs", hi: "#main", title: "لاگ و رویدادها", text: "یک تانل را انتخاب کنید و هر دو سمتش را با ترتیب زمانی درهم بخوانید، با فیلتر سطح یا متن، و دنبال کنید. «رویدادها» رفتن سرورها و قطع شدن تانل‌ها، و برگشتنشان را فهرست می‌کند." },
-      { id: "settings", page: "settings", hi: "#bk-down", title: "تنظیمات", text: "رمز، لینک‌های یک‌بارمصرف، هر دستگاه واردشده با «لغو»، پشتیبان (یک فایل قفل‌شده با عبارت خودتان)، به‌روزرسانی پنل و همهٔ سرورها، و ظاهر." },
-      { id: "bar", page: "map", hi: ".search-btn", title: "چیزهای کاربردی", text: "Ctrl+K صفحه‌ها و دستورها را جستجو می‌کند. نوار بالا فارسی و انگلیسی، شب و سپیده‌دم، و حالت کم‌مصرف را که انیمیشن را می‌ایستاند عوض می‌کند. همه‌چیز روی گوشی هم کار می‌کند." },
+      { id: "signin", hi: ".login-field", title: "ورود", text: "مدیر روی سرور یک لینک یک‌بارمصرف چاپ کرد: بازش کنید و وارد شده‌اید. در دمو رمز kariz است. با «نشانم بده»، تور به‌جای شما وارد می‌شود و از چاه پایین می‌روید تا به پنل برسید." },
+      { id: "map", page: "map", hi: ".scene", title: "نقشه", text: "اول چیزهایی می‌آید که رسیدگی می‌خواهند، بعد نقشه. هر سرور یک چاه روی افق است و هر تانل مجرای آبی بین دو تا از آن‌ها. آب روان ترافیک است؛ مجرای خالی و خط‌چین تانل متوقف است؛ نبض قرمز یعنی خراب. برای دیدن عددها روی یک مجرا نگه دارید." },
+      { id: "servers", page: "servers", hi: ".page-band .btn-primary", title: "سرورهایتان را اضافه کنید", text: "«سرورها» هر سرور را با CPU، حافظه و شبکه‌اش نشان می‌دهد. «افزودن سرور» یک کد پیوستن و یک دستور می‌دهد که روی سرور تازه اجرا می‌کنید؛ در چند ثانیه اینجا ظاهر می‌شود و هیچ پورتی باز نمی‌کند." },
+      { id: "tunnels", page: "tunnels", hi: ".page-band .btn-primary", title: "تانل‌هایتان", text: "«تانل‌ها» هر تانل را با دو سرورش، ترنسپورت، وضعیت و ترافیکش نشان می‌دهد. «تانل تازه» ویزارد را باز می‌کند." },
+      { id: "wizard", page: "tunnels", wizard: true, hi: ".wizard .wz-step", title: "ویزارد", text: "چهار گام کوتاه: سرورها، پورت‌ها، اتصال، ساخت. هر پرسش خودش را توضیح می‌دهد، پیش‌فرض‌ها برای بیشتر مسیرها درست‌اند، و اگر در ساخت چیزی شکست بخورد هر دو سرور به حالت قبل برمی‌گردند." },
+      { id: "detail", page: "tunnels/backup", hi: ".diagnosis", title: "وقتی چیزی خراب است", text: "یک تانل را باز کنید تا هر دو سمت، نمودارها و پورت‌هایش را ببینید. تانل خراب با کلمه‌های ساده می‌گوید چرا و چه چیزی را امتحان کنید. از همین‌جا: ویرایش، توقف، راه‌اندازی دوباره، token تازه، تست سرعت، حذف." },
+      { id: "logs", page: "logs", hi: ".log-card", title: "لاگ و رویدادها", text: "یک تانل را انتخاب کنید و هر دو سمتش را با ترتیب زمانی درهم بخوانید، با فیلتر سطح یا متن، و دنبال کنید. «رویدادها» رفتن سرورها و قطع شدن تانل‌ها، و برگشتنشان را فهرست می‌کند." },
+      { id: "settings", page: "settings/bak", hi: "#set-bak", title: "تنظیمات", text: "رمز، لینک‌های یک‌بارمصرف، هر دستگاه واردشده با «لغو»، پشتیبان (یک فایل قفل‌شده با عبارت خودتان)، به‌روزرسانی پنل و همهٔ سرورها، و ظاهر." },
+      { id: "bar", page: "map", hi: ".search-btn", title: "چیزهای کاربردی", text: "Ctrl+K صفحه‌ها و دستورها را جستجو می‌کند. نوار بالا فارسی و انگلیسی، و شب و سحر را عوض می‌کند. حالت کم‌مصرف، در تنظیمات و در Ctrl+K، انیمیشن را می‌ایستاند. روی گوشی، منو نواری در پایین صفحه است." },
     ] as Step[],
   },
 }[lang];
@@ -77,7 +79,7 @@ const headings = [{ depth: 2, slug: "steps", text: T.title }];
   <div class="tour" data-tour data-of={T.of} data-loading={T.loading}>
     <ol class="tour-steps" id="steps">
       {T.steps.map((s, i) => (
-        <li data-step={i} data-page={s.page} data-param={s.param} data-hi={s.hi} data-wizard={s.wizard ? "1" : undefined} data-signin={s.id === "signin" ? "1" : undefined}>
+        <li data-step={i} data-page={s.page} data-hi={s.hi} data-wizard={s.wizard ? "1" : undefined} data-signin={s.id === "signin" ? "1" : undefined}>
           <h3><button type="button" class="tour-head" aria-expanded={i === 0 ? "true" : "false"}>{s.title}</button></h3>
           <div class="tour-body" hidden={i !== 0}>
             <p>{s.text}</p>
@@ -134,10 +136,10 @@ const headings = [{ depth: 2, slug: "steps", text: T.title }];
     let seq = 0; // the step asked for last; an older one stops where it is
     let signing: Promise<void> | null = null;
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const win = () => frame.contentWindow as (Window & { K?: any }) | null;
+    const win = () => frame.contentWindow as (Window & typeof globalThis) | null;
     const doc = () => frame.contentDocument;
 
-    // The demo's own screens: boot, then login, then the app.
+    // The panel's own screens: boot, then login, then the app.
     const screen = () => doc()?.querySelector(".screen.is-on")?.id ?? "";
     const until = async (ok: () => boolean, ms = 8000) => {
       const end = Date.now() + ms;
@@ -170,9 +172,13 @@ const headings = [{ depth: 2, slug: "steps", text: T.title }];
       (signing ??= (async () => {
         await until(() => screen() === "login" || screen() === "app");
         if (screen() !== "app") {
-          const d = doc()!;
-          d.querySelector<HTMLInputElement>("#pw")!.value = "kariz";
-          d.querySelector<HTMLFormElement>("#login-form")!.requestSubmit();
+          const w = win()!;
+          const pw = doc()!.querySelector<HTMLInputElement>("#pw")!;
+          // As if typed: the form keeps its own copy of the text, and the event tells it.
+          Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value")!.set!.call(pw, "kariz");
+          pw.dispatchEvent(new w.Event("input", { bubbles: true }));
+          await sleep(50);
+          pw.form!.requestSubmit();
           await until(() => screen() === "app", 6000);
           await sleep(400);
         }
@@ -183,11 +189,16 @@ const headings = [{ depth: 2, slug: "steps", text: T.title }];
     const visible = (sel?: string) =>
       !sel || [...(doc()?.querySelectorAll<HTMLElement>(sel) ?? [])].some((e) => e.offsetParent !== null);
 
+    /** Takes the panel to one of its pages, without adding a step to this page's history. */
+    const goTo = (page: string) => {
+      const w = win()!;
+      w.history.replaceState(null, "", `#/${page}`);
+      w.dispatchEvent(new w.PopStateEvent("popstate"));
+    };
+
     const show = async (i: number) => {
       const mine = ++seq;
       const li = items[i];
-      const K = win()?.K;
-      if (!K) return;
       if (li.dataset.signin) {
         await until(() => screen() === "login" || screen() === "app");
         if (screen() === "login") {
@@ -200,12 +211,19 @@ const headings = [{ depth: 2, slug: "steps", text: T.title }];
       }
       await signIn();
       if (mine !== seq) return;
-      K.wizard?.close?.();
-      if (li.dataset.page) K.setPage(li.dataset.page, false, li.dataset.param || undefined);
+      ring();
+      // A wizard or a dialog that is open closes with the page it belongs to.
+      if (doc()?.querySelector(".wizard, .dialog-backdrop")) {
+        goTo(li.dataset.page === "map" ? "logs" : "map");
+        await sleep(60);
+      }
+      goTo(li.dataset.page!);
       if (li.dataset.wizard) {
-        await sleep(500);
+        const open = ".page-band .btn-primary:not(:disabled)";
+        await until(() => visible(open), 4000);
+        await sleep(300);
         if (mine !== seq) return;
-        K.wizard.open();
+        doc()?.querySelector<HTMLButtonElement>(open)?.click();
       }
       await until(() => visible(li.dataset.hi), 4000);
       if (mine !== seq) return;
