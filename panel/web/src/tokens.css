@@ -19,10 +19,10 @@
 }
 @font-face {
   /* Arabic script only: Latin text (IPs, ports, versions) falls through to Space Grotesk. */
-  font-family: "Estedad";
+  font-family: "Dastkhat";
   font-weight: 100 900;
   font-display: swap;
-  src: url("./fonts/Estedad-wght.woff2") format("woff2");
+  src: url("./fonts/DastkhatNoEn-Variable.woff2") format("woff2");
   unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFF;
 }
 @font-face {
@@ -40,9 +40,9 @@
 
 :root {
   /* ---- Type ---- */
-  --font-ui: "Space Grotesk", "Estedad", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-ui: "Space Grotesk", "Dastkhat", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   --nums: tabular-nums;
-  --font-mono: "IBM Plex Mono", "Estedad", ui-monospace, Consolas, monospace;
+  --font-mono: "IBM Plex Mono", "Dastkhat", ui-monospace, Consolas, monospace;
 
   --fs-xs: 0.75rem;    /* 12 captions, chips */
   --fs-sm: 0.875rem;   /* 14 secondary text, table cells */

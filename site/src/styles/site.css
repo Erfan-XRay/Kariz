@@ -99,6 +99,7 @@ img, svg, canvas { max-width: 100%; }
 .prose { min-width: 0; max-width: 78ch; }
 .prose > :first-child { margin-top: 0; }
 .prose h1 { font-size: var(--fs-2xl); line-height: var(--lh-tight); margin: 0 0 var(--sp-5); letter-spacing: -0.01em; }
+[dir="rtl"] .prose h1 { letter-spacing: 0; }
 .prose h2 { font-size: var(--fs-xl); line-height: var(--lh-tight); margin: var(--sp-7) 0 var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 .prose h3 { font-size: var(--fs-lg); margin: var(--sp-6) 0 var(--sp-2); }
 .prose h4 { font-size: var(--fs-md); margin: var(--sp-5) 0 var(--sp-2); }
