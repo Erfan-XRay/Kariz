@@ -12,6 +12,8 @@ use axum::http::{header, HeaderValue, Response, StatusCode, Uri};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
@@ -151,25 +153,41 @@ async fn version(State(_): State<AppState>) -> impl IntoResponse {
 }
 
 static PAGE_POLICY: LazyLock<HeaderValue> = LazyLock::new(|| {
-    let policy = page_policy(crate::donate::DONATE_URL);
+    let page = Assets::get("index.html").map(|f| f.data);
+    let page = String::from_utf8_lossy(page.as_deref().unwrap_or_default());
+    let policy = page_policy(crate::donate::DONATE_URL, &page);
     HeaderValue::from_str(&policy).expect("a header value")
 });
 
 /// The app loads nothing from anywhere else. Its one form that leaves the panel is the donation
 /// (`donate`, if set), which answers with a redirect to the payment gateway; browsers hold that
-/// to `form-action` too.
-fn page_policy(donate: &str) -> String {
+/// to `form-action` too. The only script inside the page is the one that sets its look before the
+/// first paint (web/boot/boot.js): it is allowed by its hash, so nothing put into the page runs.
+fn page_policy(donate: &str, page: &str) -> String {
     let forms = if donate.is_empty() {
         String::new()
     } else {
         format!(" {donate} https://nowpayments.io https://*.nowpayments.io")
     };
+    let scripts: String = inline_scripts(page)
+        .map(|s| {
+            let hash = ring::digest::digest(&ring::digest::SHA256, s.as_bytes());
+            format!(" 'sha256-{}'", STANDARD.encode(hash))
+        })
+        .collect();
     format!(
-        "default-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; \
+        "default-src 'self'; script-src 'self'{scripts}; connect-src 'self'; font-src 'self'; \
          img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; \
          worker-src 'none'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
          form-action 'self'{forms}"
     )
+}
+
+/// What stands in the page's own `<script>` tags (the ones with attributes load a file).
+fn inline_scripts(page: &str) -> impl Iterator<Item = &str> {
+    page.split("<script>")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("</script>").map(|(script, _)| script))
 }
 
 /// A file of the web app, or its index page for a path the app handles itself.
@@ -360,13 +378,22 @@ mod tests {
 
     #[test]
     fn only_the_donation_form_may_leave_the_panel() {
-        assert!(page_policy("").ends_with("form-action 'self'"));
-        let with = page_policy("https://donate.example");
+        assert!(page_policy("", "").ends_with("form-action 'self'"));
+        let with = page_policy("https://donate.example", "");
         assert!(with.contains("connect-src 'self';"));
         assert!(with.ends_with(
             "form-action 'self' https://donate.example https://nowpayments.io https://*.nowpayments.io"
         ));
     }
+
+    #[test]
+    fn only_the_page_s_own_inline_script_may_run() {
+        let page = "<script>a()</script><script type=\"module\" src=\"./x.js\"></script>";
+        assert!(page_policy("", page)
+            .contains("script-src 'self' 'sha256-qVpDBgj7bpq5hMAcGp3AOc79J3Y1Z4HvySTwKrWDoy4='; "));
+        assert!(page_policy("", "").contains("script-src 'self'; "));
+    }
+
     use axum::http::Request;
     use tower::ServiceExt;
 

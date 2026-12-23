@@ -6,6 +6,8 @@ type Table = Record<string, string>;
 
 const en: Table = {
   "boot.sub": "tunnel panel",
+  "boot.again": "Try now",
+  "boot.noAnswer": "The panel does not answer. Trying again…",
   "a11y.loading": "Loading",
   "a11y.panel": "Kariz panel",
   "a11y.nav": "Pages",
@@ -1466,6 +1468,8 @@ const en: Table = {
 
 const fa: Table = {
   "boot.sub": "پنل تانل",
+  "boot.again": "تلاش دوباره",
+  "boot.noAnswer": "پنل جواب نمی‌دهد. دوباره امتحان می‌کنیم…",
   "a11y.loading": "در حال بارگذاری",
   "a11y.panel": "پنل کاریز",
   "a11y.nav": "صفحه‌ها",
