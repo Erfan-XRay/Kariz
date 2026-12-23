@@ -2,7 +2,7 @@
 
 Kariz is made and maintained by one person, and it is free to run on your own servers. If it
 saves you time or money and you want to help it go on, a donation is welcome. It is never
-required, and nothing in Kariz depends on it.
+required, and what you have installed keeps working without it.
 
 ## Donate
 
@@ -38,7 +38,7 @@ before you send.
 
 ## The goal in the panel
 
-The panel's menu can show a goal for the next release. **Support** there takes any amount from $1 and
+The panel's menu can show a goal for the next release, which comes out once the goal is reached. **Support** there takes any amount from $1 and
 goes on, in a new tab, to the NOWPayments gateway; you can add a message, such as a feature you would
 like. What is given over a goal counts for the next one. The × on the card hides it, and
 **Settings > Updates** keeps the way in.

@@ -203,7 +203,12 @@ export function DonateDialog({ url, goal, version, onClose }: { url: string; goa
           setTimeout(onClose, 200);
         }}
       >
-        {goal && <Channel goal={goal} />}
+        {goal && (
+          <div>
+            <Channel goal={goal} />
+            {goal.raised < goal.goal && <p className="muted small">{t("don.rule", { v: goal.version })}</p>}
+          </div>
+        )}
         <div className="field">
           <label htmlFor={`${id}-amount`}>{t("don.amount")}</label>
           <input

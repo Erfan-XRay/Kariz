@@ -5,6 +5,7 @@ const TEXT = {
   fa: {
     title: "حمایت از کاریز {v}",
     of: "{raised} از {goal}",
+    rule: "نسخه‌ی {v} وقتی منتشر می‌شود که این هدف پر شود.",
     amount: "مبلغ (دلار)",
     least: "حداقل $1، و بیشتر از آن هر چقدر دوست داشتید. ارز را در درگاه انتخاب می‌کنید. با مبلغ کم، بعضی‌ها مثل USDT روی TRC20 جلو نمی‌روند؛ آن وقت ارز دیگری را انتخاب کنید.",
     note: "پیامی هم دارید؟ (اختیاری)",
@@ -28,6 +29,7 @@ const TEXT = {
   en: {
     title: "Support Kariz {v}",
     of: "{raised} of {goal}",
+    rule: "{v} comes out once this goal is reached.",
     amount: "Amount (US dollars)",
     least: "$1 at least; above that, whatever you like. You choose the coin at the gateway; with a small amount some, like USDT on TRC20, do not go on: choose another one then.",
     note: "Anything to say? (optional)",
@@ -84,6 +86,7 @@ function formView({ goal, form: f, note }, t) {
   return `<h1>${title}</h1>
 <progress max="${goal.goal}" value="${Math.min(goal.raised, goal.goal)}" aria-label="${title}"></progress>
 <p>${t("of").replace("{raised}", () => usd(goal.raised)).replace("{goal}", () => usd(goal.goal))}</p>
+<p>${t("rule", { v: goal.version })}</p>
 ${note ? `<p class="note" role="alert">${t(note)}</p>` : ""}
 <form method="post" action="/">
 <input type="hidden" name="lang" value="${f.lang}"><input type="hidden" name="panel" value="${esc(f.panel)}">

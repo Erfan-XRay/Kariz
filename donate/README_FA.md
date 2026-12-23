@@ -45,7 +45,7 @@ npx wrangler secret put TELEGRAM_CHAT
 آن را به آخر `GOALS` در `wrangler.toml` اضافه کنید و `npx wrangler deploy` را بزنید. هدف‌های قبلی را نگه دارید، چون مبلغ اضافه‌ی هر هدف به بعدی می‌رود. دونیت مستقیم به کیف پول دیده نمی‌شود؛ آن را به دلار در `"extra"` بنویسید:
 
 ```toml
-GOALS = '[{"version":"3.1","usd":30,"extra":5},{"version":"3.2","usd":30}]'
+GOALS = '[{"version":"3.1","usd":20,"extra":5},{"version":"3.2","usd":20}]'
 ```
 
 پنل بعد از نصب هر نسخه، هدف همان نسخه را پنهان می‌کند. با `GOALS = '[]'` دونیت بسته می‌شود.
