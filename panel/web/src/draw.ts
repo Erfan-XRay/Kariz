@@ -95,7 +95,7 @@ export function fitCanvas(canvas: HTMLCanvasElement) {
 }
 
 export const uiFont = (weight: number, px: number) =>
-  `${weight} ${px}px "Space Grotesk", "Estedad", system-ui, sans-serif`;
+  `${weight} ${px}px "Space Grotesk", "Dastkhat", system-ui, sans-serif`;
 
 export const quad = (p0: { x: number; y: number }, c: { x: number; y: number }, p1: { x: number; y: number }, k: number) => {
   const m = 1 - k;

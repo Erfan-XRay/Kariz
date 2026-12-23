@@ -46,10 +46,10 @@ panel and the site check it in both themes.
 | Font | Role | Why |
 |---|---|---|
 | Space Grotesk | UI text, headings, numbers | geometric and technical, with character; a variable font (22 KB, Latin) |
-| Estedad | Persian text | a modern Persian sans with even stroke weight that sits well next to Space Grotesk; variable (125 KB) |
+| Dastkhat | Persian text | made for interfaces, with square dots that match the geometry of Space Grotesk; the NoEn cut (no Latin letters), variable (95 KB) |
 | IBM Plex Mono | addresses, ports, tokens, logs, config | clear `0`/`O` and `1`/`l`, calm in long logs |
 
-Estedad is limited to Arabic script with `unicode-range`, so mixed lines like
+Dastkhat is limited to Arabic script with `unicode-range`, so mixed lines like
 «تانل روی 203.0.113.5:3080» set the address in Latin type. Digits follow a setting
 (Persian or Latin); addresses, ports and versions are always Latin.
 
@@ -140,4 +140,4 @@ Everywhere: `Ctrl+K` opens pages and commands; `Esc` closes a dialog or the wiza
 ## 10. Fonts and licences
 
 `fonts/` holds the three fonts (SIL Open Font License 1.1, texts next to them):
-Estedad by Amin Abedi, Space Grotesk by Florian Karsten, IBM Plex Mono by IBM.
+Dastkhat by Dastyar (based on Vazirmatn by Saber Rastikerdar), Space Grotesk by Florian Karsten, IBM Plex Mono by IBM.
