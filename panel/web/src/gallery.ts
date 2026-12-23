@@ -275,6 +275,13 @@ const START = 0;
 const RUN = 15;
 export const GO_MS = 1150;
 
+/** WebGL that the processor works out: not every browser calls that a performance caveat. */
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+const inSoftware = (gl: WebGL2RenderingContext) => {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  return SOFTWARE.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+};
+
 export function startGallery(canvas: HTMLCanvasElement, opts: GalleryOptions): Gallery | null {
   const gl = canvas.getContext("webgl2", {
     alpha: false,
@@ -286,6 +293,10 @@ export function startGallery(canvas: HTMLCanvasElement, opts: GalleryOptions): G
     preserveDrawingBuffer: opts.still !== undefined,
   });
   if (!gl) return null;
+  if (opts.still === undefined && inSoftware(gl)) {
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return null;
+  }
   const make = (type: number, src: string) => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);
@@ -311,6 +322,7 @@ export function startGallery(canvas: HTMLCanvasElement, opts: GalleryOptions): G
   let best = 1;
   let slow = 0;
   let frames = 0;
+  let stalls = 0;
   let warm = 0;
   const drops = [
     [0, 0, -1],
@@ -404,14 +416,18 @@ export function startGallery(canvas: HTMLCanvasElement, opts: GalleryOptions): G
     // A slow machine gets fewer pixels, and one that is slow even so gets the still picture.
     const dt = now - last;
     last = now;
-    if (dt < 400) {
+    // One long gap is a tab that was away; one after another is a machine that cannot.
+    if (dt >= 400) {
+      if (++stalls === 4 && !went) return give();
+    } else {
+      stalls = 0;
       frames++;
       slow += dt;
-      if (frames === 24) {
+      if (frames === 24 || slow > 1500) {
         const ms = slow / frames;
         frames = slow = 0;
         if (ms > 24 && scale > 0.3) {
-          scale = Math.max(0.3, scale * 0.76);
+          scale = ms > 60 ? 0.3 : Math.max(0.3, scale * 0.76);
           best = scale;
         } else if (ms > 60 && !went) return give();
         // A strong one gets them all, a step at a time, until it is too much.
