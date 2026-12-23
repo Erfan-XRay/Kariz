@@ -58,6 +58,7 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M12 5v2.5M5.5 8.5l1.6 1.6M18.5 8.5l-1.6 1.6" />
     </>
   ),
+  drop: <path d="M12 3.5c3.4 4 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.1-6 5.5-10Z" />,
   leaf: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,
   bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,
   play: <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />,

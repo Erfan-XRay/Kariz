@@ -9,6 +9,7 @@ import { PAGES, Shell } from "./Shell";
 import type { Live, PageId } from "./Shell";
 import { TunnelsPage } from "./Tunnels";
 import { ServersDialog, UpdateDialog, UpdatePill, UpdatesSection, useUpdate } from "./Update";
+import { DonateDialog, DonateSection, GoalCard, useDonate, useGoalAfterUpdate } from "./Donate";
 import { pairTunnels, withMeta } from "./derive";
 import { useApp } from "./store";
 import { QanatLoader } from "./ui";
@@ -64,7 +65,13 @@ export function App() {
   const [reload, setReload] = useState(0);
   const [updating, setUpdating] = useState(false);
   const [updatingServers, setUpdatingServers] = useState(false);
+  const [donating, setDonating] = useState(false);
   const update = useUpdate(screen === "app");
+  const donate = useDonate(screen === "app");
+  const donateUrl = donate?.url ?? null;
+  const goal = donateUrl ? (donate?.goal ?? null) : null;
+  useGoalAfterUpdate(update.status?.current, donate ? goal : undefined);
+  const openDonate = useCallback(() => setDonating(true), []);
   const [rising, setRising] = useState(false);
   const [loginKey, setLoginKey] = useState(0);
 
@@ -228,6 +235,8 @@ export function App() {
           items={items}
           attention={attention}
           flow={loaded ? tunnels.reduce((n, x) => n + (x.state === "up" ? x.rate : 0), 0) : null}
+          goal={goal && <GoalCard key={goal.version} goal={goal} onOpen={openDonate} />}
+          onDonate={donateUrl ? openDonate : undefined}
           onLogout={() => {
             void api.logout().finally(signOut);
           }}
@@ -252,9 +261,15 @@ export function App() {
               onSection={(section) => navigate({ page: "settings", section })}
               hasPassword={info?.has_password ?? false}
               onPasswordSet={() => setInfo((i) => (i ? { ...i, has_password: true } : i))}
-              updates={<UpdatesSection status={update.status} reload={update.reload} />}
+              updates={
+                <>
+                  <UpdatesSection status={update.status} reload={update.reload} />
+                  {donateUrl && <DonateSection goal={goal} onOpen={openDonate} />}
+                </>
+              }
             />
           )}
+          {donating && donateUrl && <DonateDialog url={donateUrl} goal={goal} version={update.status?.current ?? ""} onClose={() => setDonating(false)} />}
           {updating && update.status && <UpdateDialog status={update.status} onClose={() => setUpdating(false)} />}
           {updatingServers && update.status && (
             <ServersDialog

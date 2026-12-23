@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **A donation goal for the next release, in the menu.** A small card says how much was given for it;
+  "Support" takes any amount from $1 up to the payment gateway, with a message if you like (a feature you
+  want, a bug, a word). The × hides it until the next goal, and Settings > Updates keeps the way in. The
+  panel only reads the goal from GitHub, and not at all with the daily look for updates off; the form
+  goes from your own browser, not from the server.
+
 ## 3.0.0-beta.2 - 2026-12-23
 
 The second beta of 3.0.0: the sign-in page, the loading and the site feel like a real kariz, with a new

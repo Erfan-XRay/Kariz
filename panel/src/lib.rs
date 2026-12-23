@@ -14,6 +14,7 @@ pub mod cert;
 pub mod collect;
 pub mod config;
 pub mod db;
+pub mod donate;
 pub mod history;
 pub mod http;
 pub mod hub;

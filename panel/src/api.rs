@@ -91,6 +91,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/update/settings", post(update_settings))
         .route("/api/update/apply", post(update_apply))
         .route("/api/update/servers", post(update_servers))
+        .route("/api/donate", get(donate))
         .route("/api/backup", post(backup))
         .route(
             "/api/restore",
@@ -2423,6 +2424,21 @@ async fn update_servers(
         }
         Err(e) => update_error(e),
     }
+}
+
+// ---- donations ----
+
+/// Where a donation goes (null: nowhere yet) and the goal of the next release, if one is known.
+async fn donate(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Err(r) = authenticate(&state, &headers, false) {
+        return r;
+    }
+    let url = crate::donate::DONATE_URL;
+    let goal = state.hub.donation_goal().await;
+    reply(
+        StatusCode::OK,
+        json!({ "url": (!url.is_empty()).then_some(url), "goal": goal }),
+    )
 }
 
 // ---- Telegram ----

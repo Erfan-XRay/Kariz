@@ -37,6 +37,8 @@ export function Shell({
   items = [],
   attention = {},
   flow,
+  goal,
+  onDonate,
   children,
 }: {
   route: Route;
@@ -55,6 +57,10 @@ export function Shell({
   attention?: Partial<Record<PageId, number>>;
   /** What runs through all the tunnels together, in Mbit/s; null until the first reading. */
   flow: number | null;
+  /** The donation goal's card, above what runs through the tunnels. */
+  goal?: ReactNode;
+  /** Opens the donation dialog; missing when there is nowhere to give. */
+  onDonate?: () => void;
   children: ReactNode;
 }) {
   const { t, lang, setLang, theme, setTheme, low, setLow, toasts, dismiss, num } = useApp();
@@ -100,12 +106,13 @@ export function Shell({
       ...items,
       { label: t("pal.link"), icon: "key", run: () => navigate({ page: "settings", section: "sec" }) },
       { label: t("pal.channel"), icon: "telegram", run: () => window.open(CHANNEL_URL, "_blank", "noopener,noreferrer") },
+      ...(onDonate ? [{ label: t("don.title"), icon: "drop", run: onDonate }] : []),
       { label: t("pal.theme"), icon: theme === "night" ? "sun" : "moon", run: () => setTheme(theme === "night" ? "dawn" : "night") },
       { label: t("pal.lang"), icon: "language", run: () => setLang(lang === "fa" ? "en" : "fa") },
       { label: t("pal.low"), icon: "leaf", hint: low ? "✓" : "", run: () => setLow(!low, true) },
       { label: t("pal.logout"), icon: "exit", run: onLogout },
     ],
-    [t, theme, lang, low, navigate, setTheme, setLang, setLow, onLogout, items],
+    [t, theme, lang, low, navigate, setTheme, setLang, setLow, onLogout, items, onDonate],
   );
 
   const secs = live.at ? Math.max(0, Math.round((now - live.at) / 1000)) : 0;
@@ -143,6 +150,7 @@ export function Shell({
           {mark && <span className="rail-mark" aria-hidden="true" style={mark} />}
           {PAGES.filter((p) => p !== "settings").map(item)}
           <div className="rail-spacer" />
+          {goal}
           {flow !== null && <RailFlow mbps={flow} />}
           {item("settings")}
           <button className="rail-item rail-extra" type="button" onClick={onLogout}>
@@ -243,6 +251,19 @@ export function Shell({
                 {CHANNEL_HANDLE}
               </span>
             </a>
+            {onDonate && (
+              <button
+                type="button"
+                className="more-row"
+                onClick={() => {
+                  setMore(false);
+                  onDonate();
+                }}
+              >
+                <Icon name="drop" size={22} />
+                {t("don.title")}
+              </button>
+            )}
           </div>
           <div className="more-list">
             <button type="button" className="more-row danger" onClick={onLogout}>
