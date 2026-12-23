@@ -16,9 +16,11 @@ interface Props {
   /** False when the page exists in only one language. */
   hasOther?: boolean;
   flow?: boolean;
+  /** The bar lies over the first section (the front page's gallery). */
+  over?: boolean;
   current?: "docs" | "try" | "home";
 }
-const { lang, title, description, path, hasOther = true, flow = false, current = "home" } = Astro.props;
+const { lang, title, description, path, hasOther = true, flow = false, over = false, current = "home" } = Astro.props;
 const t = ui[lang];
 const full = title === "Kariz" ? `Kariz: ${t.tagline}` : `${title} | Kariz`;
 const url = new URL(`${BASE}${lang === "fa" ? "/fa" : ""}${path}`, Astro.site);
@@ -66,7 +68,7 @@ const card = new URL(`${BASE}/social-preview.png`, Astro.site);
   </head>
   <body>
     <a class="skip" href="#main">{t.skip}</a>
-    <Header lang={lang} path={path} hasOther={hasOther} current={current} />
+    <Header lang={lang} path={path} hasOther={hasOther} current={current} over={over} />
     {flow && <div class="flow" aria-hidden="true"><i></i><b></b></div>}
     <main id="main" tabindex="-1">
       <slot />

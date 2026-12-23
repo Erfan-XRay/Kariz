@@ -32,11 +32,10 @@ for (const theme of ["night", "dawn"] as const) {
   for (const path of PAGES) {
     test(`${path} passes axe (${theme})`, async ({ page }) => {
       await open(page, path, theme);
-      // The hero and its scroll are pictures with no words in them; the demo has its own tests.
+      // The demo has its own tests.
       const r = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .exclude("iframe")
-        .exclude("[data-hero-canvas]")
         .analyze();
       expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
@@ -172,41 +171,35 @@ test("reduced motion holds the hero still and one screen tall", async ({ page })
   expect(h).toBeLessThanOrEqual(vh + 1);
 });
 
-test("the hero goes down the well as the page scrolls, and its words leave", async ({ page }) => {
+test("scrolling walks through the gallery: the words change at each stop", async ({ page }) => {
   await open(page, "/");
   await expect(page.locator(".hero")).toHaveClass(/ready/);
-  const text = page.locator(".hero-text");
-  await expect(text).toHaveCSS("opacity", "1");
-  await page.evaluate(() => window.scrollTo({ top: window.innerHeight * 0.9, behavior: "instant" }));
-  await expect(text).not.toHaveCSS("opacity", "1");
-  await expect(text).toHaveAttribute("inert", "");
+  const words = page.locator("[data-stop]");
+  await expect(words).toHaveCount(4);
+  for (const [i, at] of [0, 0.29, 0.53, 0.77].entries()) {
+    await page.evaluate((k) => {
+      const s = document.querySelector<HTMLElement>(".hero")!;
+      window.scrollTo({ top: (s.offsetHeight - window.innerHeight) * k, behavior: "instant" });
+    }, at);
+    await expect(words.nth(i)).toHaveCSS("opacity", "1");
+    // One group at a time can be read or reached with the keyboard.
+    await expect(page.locator("[data-stop]:not([inert])")).toHaveCount(1);
+  }
 });
 
 for (const theme of ["night", "dawn"] as const) {
-  test(`the journey ends in the page's own colour, with no seam (${theme})`, async ({ page }) => {
+  test(`the walk ends in the page's own colour, and the bar takes the page's theme (${theme})`, async ({ page }) => {
     await open(page, "/", theme);
     await expect(page.locator(".hero")).toHaveClass(/ready/);
+    await expect(page.locator(".top")).toHaveAttribute("data-theme", "night");
     await page.evaluate(() => {
       const s = document.querySelector<HTMLElement>(".hero")!;
       window.scrollTo({ top: s.offsetTop + s.offsetHeight - window.innerHeight, behavior: "instant" });
     });
-    // The first frame builds the underground, so wait for the picture rather than a fixed time.
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() => {
-            const c = document.querySelector<HTMLCanvasElement>("[data-hero-canvas]")!;
-            const d = c.getContext("2d")!.getImageData(Math.round(c.width / 2), c.height - 2, 1, 1).data;
-            const probe = document.createElement("i");
-            probe.style.color = "var(--bg)";
-            document.body.append(probe);
-            const m = getComputedStyle(probe).color.match(/\d+/g)!.map(Number);
-            probe.remove();
-            return Math.max(...[0, 1, 2].map((i) => Math.abs(d[i] - m[i])));
-          }),
-        { message: "the bottom of the last frame is the page's background" },
-      )
-      .toBeLessThanOrEqual(3);
+    await expect(page.locator("[data-gallery]")).toHaveCSS("opacity", "0");
+    await page.locator("#s1").scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo({ top: document.querySelector<HTMLElement>(".stratum")!.offsetTop, behavior: "instant" }));
+    await expect(page.locator(".top")).not.toHaveAttribute("data-theme");
   });
 }
 

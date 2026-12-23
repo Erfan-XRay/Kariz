@@ -62,6 +62,8 @@ interface Geo {
   depth: Record<string, number>;
   stars: { x: number; y: number; z: number; ph: number }[];
   pebbles: { x: number; y: number; r: number }[];
+  /** The layers of the earth, as lines across the width. */
+  strata: { y: number; amp: number; f: number; ph: number }[];
 }
 
 export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => void {
@@ -69,6 +71,7 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
   let stopped = false;
   let geo: Geo | null = null;
   let last = 0;
+  let born = 0;
   let mouse: { x: number; y: number } | null = null;
   let hover: MapHit | null = null;
   const fill = new Map<string, number>();
@@ -114,6 +117,7 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
       depth,
       stars: Array.from({ length: Math.round(W / 14) }, () => ({ x: r() * W, y: r() * (yH - 70) + 6, z: 0.3 + r() * 0.7, ph: r() * 6.28 })),
       pebbles: Array.from({ length: Math.round(W / 9) }, () => ({ x: r() * W, y: yH + 10 + r() * (H - yH - 14), r: 0.6 + r() * 1.4 })),
+      strata: Array.from({ length: 5 }, (_, i) => ({ y: yH + (H - yH) * (0.12 + i * 0.19), amp: 3 + r() * 5, f: 0.004 + r() * 0.005, ph: r() * 6.28 })),
     };
   };
 
@@ -139,10 +143,32 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
     const dt = Math.min(0.05, last ? time - last : 0.016);
     last = time;
     const still = opts.low();
+    // As the map opens the wells are dug first; then the water comes (`fill`).
+    if (!born) born = time;
+    const age = still ? 9 : time - born;
+    const ease = (k: number) => 1 - (1 - clamp(k, 0, 1)) ** 3;
+    const dug = (i: number) => ease((age - 0.1 - Math.min(i, 8) * 0.09) / 0.75);
     const rtl = opts.rtl();
     ctx.clearRect(0, 0, W, H);
 
-    // The sky is the card itself; at night a few stars.
+    // The sky is the card itself, with the last light over the horizon and the moon, or the sun, in it.
+    const orbX = W * (rtl ? 0.36 : 0.64);
+    const orbY = g.narrow ? 30 : 58;
+    const orbR = g.narrow ? 70 : 105;
+    const dusk = ctx.createLinearGradient(0, 0, 0, g.yH);
+    dusk.addColorStop(0, rgba(P.gold, 0));
+    dusk.addColorStop(1, rgba(P.night ? P.gold : "#ffb45e", P.night ? 0.17 : 0.26));
+    ctx.fillStyle = dusk;
+    ctx.fillRect(0, 0, W, g.yH);
+    const halo = ctx.createRadialGradient(orbX, orbY, 0, orbX, orbY, orbR);
+    halo.addColorStop(0, P.night ? "rgba(196,216,255,0.20)" : "rgba(255,196,110,0.50)");
+    halo.addColorStop(1, P.night ? "rgba(196,216,255,0)" : "rgba(255,196,110,0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, g.yH);
+    ctx.fillStyle = P.night ? "#dfe8fb" : "#ffc56b";
+    ctx.beginPath();
+    ctx.arc(orbX, orbY, g.narrow ? 8 : 11, 0, 6.28);
+    ctx.fill();
     for (const s of g.stars) {
       if (!P.night) break;
       const a = 0.55 * s.z * (still ? 0.8 : 0.6 + 0.4 * Math.sin(time * 1.3 + s.ph));
@@ -156,6 +182,13 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
     earth.addColorStop(1, P.night ? "#100d0d" : "#ceb399");
     ctx.fillStyle = earth;
     ctx.fillRect(0, g.yH, W, H - g.yH);
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = P.night ? "rgba(214,160,110,0.045)" : "rgba(120,72,34,0.075)";
+    for (const l of g.strata) {
+      ctx.beginPath();
+      for (let x = -10; x <= W + 10; x += 20) ctx.lineTo(x, l.y + Math.sin(x * l.f + l.ph) * l.amp + Math.sin(x * l.f * 2.7) * l.amp * 0.4);
+      ctx.stroke();
+    }
     ctx.fillStyle = rgba(P.gold, P.night ? 0.07 : 0.12);
     for (const q of g.pebbles) {
       ctx.beginPath();
@@ -163,22 +196,42 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
       ctx.fill();
     }
 
-    // Shafts.
-    ctx.lineCap = "round";
-    for (const s of servers) {
-      ctx.strokeStyle = rgba(P.gold, 0.45);
-      ctx.lineWidth = g.narrow ? 3 : 4;
+    // Shafts: open wells, with the light falling down them and spreading at the water.
+    servers.forEach((s, i) => {
+      const x = g.pos[s.id];
+      const k = dug(i);
+      if (k <= 0) return;
+      const w = g.narrow ? 5 : 7;
+      const foot = g.yH + ((g.depth[s.id] ?? g.yH + 40) + 6 - g.yH) * k;
+      ctx.fillStyle = P.bed;
+      ctx.fillRect(x - w, g.yH, w * 2, foot - g.yH);
+      ctx.fillStyle = rgba(P.gold, 0.55);
+      ctx.fillRect(x - w - 1.5, g.yH, 1.5, foot - g.yH);
+      ctx.fillRect(x + w, g.yH, 1.5, foot - g.yH);
+      if (s.st === "down") return;
+      const wide = g.narrow ? 16 : 26;
+      const sway = still ? 0 : Math.sin(time * 0.5 + i * 1.7) * 0.05;
+      const beam = ctx.createLinearGradient(0, g.yH, 0, foot + 14);
+      const light = P.night ? "174,208,255" : "255,236,190";
+      beam.addColorStop(0, `rgba(${light},${(P.night ? 0.62 : 0.95) + sway})`);
+      beam.addColorStop(1, `rgba(${light},0)`);
+      ctx.fillStyle = beam;
       ctx.beginPath();
-      ctx.moveTo(g.pos[s.id], g.yH);
-      ctx.lineTo(g.pos[s.id], (g.depth[s.id] ?? g.yH + 40) + 4);
-      ctx.stroke();
-    }
+      ctx.moveTo(x - w + 1, g.yH);
+      ctx.lineTo(x + w - 1, g.yH);
+      ctx.lineTo(x + w + 1, g.yH + (foot - g.yH) * 0.4);
+      ctx.lineTo(x + wide, foot + 14);
+      ctx.lineTo(x - wide, foot + 14);
+      ctx.lineTo(x - w - 1, g.yH + (foot - g.yH) * 0.4);
+      ctx.fill();
+    });
 
     // Channels.
+    ctx.lineCap = "round";
     for (const ch of g.chans) {
       const t = current(ch.t);
       const lit = hover?.kind === "tunnel" && hover.id === t.id;
-      const target = t.st === "off" ? 0 : 1;
+      const target = t.st === "off" || age < 0.75 ? 0 : 1;
       const cur = fill.get(t.id) ?? 0;
       const speed = still ? 10 : 1.1;
       const now2 = cur < target ? Math.min(target, cur + dt * speed) : Math.max(target, cur - dt * speed);
@@ -211,6 +264,13 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
         const grad = ctx.createLinearGradient(a.x, 0, b.x, 0);
         grad.addColorStop(0, P.waterDeep);
         grad.addColorStop(1, lit ? P.waterBright : P.water);
+        // the light the water gives to the earth around it
+        if (P.night && t.st === "up") {
+          ctx.lineWidth = g.narrow ? 24 : 34;
+          ctx.strokeStyle = rgba(P.water, 0.055 + 0.07 * clamp(t.rate / 500, 0, 1));
+          path(0, w);
+          ctx.stroke();
+        }
         ctx.lineWidth = g.narrow ? 6 : 8;
         ctx.strokeStyle = grad;
         ctx.globalAlpha = still ? 0.35 + 0.65 * clamp(t.rate / 400, 0.2, 1) : 1;
@@ -329,7 +389,12 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
       const lit = hover?.kind === "server" && hover.id === s.id;
       ctx.fillStyle = P.gold;
       ctx.beginPath();
-      ctx.ellipse(x, g.yH, lit ? 20 : 16, lit ? 13 : 11, 0, Math.PI, 0);
+      ctx.ellipse(x, g.yH, (lit ? 22 : 18) * ease((age - i * 0.08) / 0.5), (lit ? 13 : 11) * ease((age - i * 0.08) / 0.5), 0, Math.PI, 0);
+      ctx.fill();
+      // the mouth of the well in its mound
+      ctx.fillStyle = P.bed;
+      ctx.beginPath();
+      ctx.ellipse(x, g.yH, g.narrow ? 5 : 7, 5 * ease(age / 0.6), 0, Math.PI, 0);
       ctx.fill();
       const lift = g.narrow && i % 2 ? 26 : 0;
       ctx.textAlign = "center";

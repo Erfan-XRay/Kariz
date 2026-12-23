@@ -1,0 +1,132 @@
+/* What makes the panel feel alive: how it loads, how a page comes in, and the light and water
+   in it. Everything here moves with transforms and opacity only, runs once or stays small, and
+   stops with the low-power setting or when the system asks for less motion. */
+
+/* ---- loading: a qanat being dug. The ground, the wells, then the water runs. ---- */
+/* the map's sky fades into the card above it */
+#map { -webkit-mask-image: linear-gradient(transparent, #000 44px); mask-image: linear-gradient(transparent, #000 44px); }
+
+.qdig { display: block; width: 320px; max-width: 72vw; overflow: visible; }
+.qdig path, .qdig line { fill: none; stroke-linecap: round; }
+.qdig .ground { stroke: var(--ochre); stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; animation: qd-draw 700ms var(--ease-out) forwards; }
+.qdig .mound { fill: var(--ochre); transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); animation: qd-grow 420ms var(--ease-out) forwards; }
+.qdig .shaft { stroke: var(--ochre); stroke-width: 7; stroke-linecap: butt; opacity: 0.42; stroke-dasharray: 1; stroke-dashoffset: 1; animation: qd-draw 520ms var(--ease-in-out) forwards; }
+.qdig .ray { fill: url(#qd-light); opacity: 0; animation: qd-ray 2.8s var(--ease-in-out) infinite; }
+.qdig .bed { stroke: var(--bed); stroke-width: 13; stroke-dasharray: 1; stroke-dashoffset: 1; animation: qd-draw 800ms 420ms var(--ease-in-out) forwards; }
+.qdig .water { stroke: var(--water); stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; animation: qd-draw 900ms 820ms var(--ease-water) forwards; }
+.qdig .glint { stroke: var(--water-bright); stroke-width: 3; stroke-dasharray: 0.05 0.28; opacity: 0; animation: qd-run 1.1s linear infinite, fade-in 400ms 1.5s forwards; }
+.qdig .w2 { animation-delay: 110ms; }
+.qdig .w3 { animation-delay: 220ms; }
+.qdig .w4 { animation-delay: 330ms; }
+@keyframes qd-draw { to { stroke-dashoffset: 0; } }
+@keyframes qd-grow { to { transform: none; } }
+@keyframes qd-run { from { stroke-dashoffset: 0.33; } to { stroke-dashoffset: 0; } }
+@keyframes qd-ray { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
+[dir="rtl"] .qdig { transform: scaleX(-1); }
+
+/* where a list or a card is about to be: its shape, with light passing over the water in it */
+.skeleton i {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding-inline: var(--sp-4);
+  overflow: hidden;
+  animation: sk-in 420ms var(--ease-out) backwards;
+}
+.skeleton i::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--water); opacity: 0.35; }
+.skeleton i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--water) 15%, transparent) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: sk-water 1.7s var(--ease-in-out) infinite;
+  animation-delay: inherit;
+}
+.skeleton i b { height: 10px; border-radius: 5px; background: var(--stratum-3); opacity: 0.8; }
+.skeleton i b:first-child { width: 24%; }
+.skeleton i b:last-child { width: 12%; margin-inline-start: auto; }
+@keyframes sk-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes sk-water { to { transform: translateX(100%); } }
+
+.map-wait { display: grid; place-items: center; align-content: center; min-height: 460px; }
+
+/* ---- a page comes in from the top down, not all at once ---- */
+.page.is-on { animation: none; }
+.page.is-on > *, .dash-grid > *, .srv-list > *, .stats > * { animation: come-up 440ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+.page.is-on > .dash-grid, .page.is-on > .stats { animation: none; }
+.tunnels tbody tr, .srv-rows tbody tr, .t-row, .att-list li { animation: come-in 380ms var(--ease-out) backwards; animation-delay: calc(60ms + var(--i, 0) * 40ms); }
+:is(.page.is-on, .dash-grid, .srv-list, .stats, tbody, .att-list, .t-list) > :nth-child(2) { --i: 1; }
+:is(.page.is-on, .dash-grid, .srv-list, .stats, tbody, .att-list, .t-list) > :nth-child(3) { --i: 2; }
+:is(.page.is-on, .dash-grid, .srv-list, .stats, tbody, .att-list, .t-list) > :nth-child(4) { --i: 3; }
+:is(.page.is-on, .dash-grid, .srv-list, .stats, tbody, .att-list, .t-list) > :nth-child(5) { --i: 4; }
+:is(.page.is-on, .dash-grid, .srv-list, .stats, tbody, .att-list, .t-list) > :nth-child(n + 6) { --i: 5; }
+@keyframes come-up { from { opacity: 0; transform: translateY(14px); } }
+@keyframes come-in { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * -10px)); } }
+.page-title > span, .page-title > small { animation: come-in 320ms var(--ease-out) backwards; }
+.page-title > small { animation-delay: 60ms; }
+.dot.up, .live:not(.is-lost) i { box-shadow: 0 0 0 0 var(--water); animation: pulse-out 2.6s var(--ease-out) infinite; }
+@keyframes pulse-out { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--water) 55%, transparent); } 60%, 100% { box-shadow: 0 0 0 8px transparent; } }
+
+/* out of the gallery: the light the walk ended in thins out over the panel */
+#app.is-rising::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, #eaf5ff, #7fb6f4 60%, #2b5ea6);
+  opacity: 0;
+  animation: light-out 760ms var(--ease-out);
+}
+[data-theme="dawn"] #app.is-rising::after { background: radial-gradient(circle at 50% 42%, #fffaf0, #fbe6c0 60%, #dfae70); }
+@keyframes light-out { from { opacity: 1; } }
+
+/* ---- light in the room ---- */
+#app { background: radial-gradient(1100px 520px at 62% -160px, color-mix(in srgb, var(--glow) 100%, transparent), transparent 70%), var(--bg); }
+:root, [data-theme="night"] { --glow: rgb(86 134 214 / 0.17); --lift: rgb(255 255 255 / 0.05); --ray: #ffd999; }
+[data-theme="dawn"] { --glow: rgb(255 214 150 / 0.55); --lift: rgb(255 255 255 / 0.9); --ray: #ffcf78; }
+.card { box-shadow: inset 0 1px 0 var(--lift), var(--card-shadow); }
+.btn-primary { overflow: hidden; }
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.34) 50%, transparent 65%);
+  transform: translateX(-110%);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .btn-primary:hover:not([disabled])::after { transform: translateX(110%); transition: transform 620ms var(--ease-out); }
+  .rail-item:hover svg { transform: translateY(-1px) scale(1.08); }
+}
+.rail-item svg { transition: transform var(--dur-short) var(--ease-out); }
+
+/* ---- the water under the menu: runs as fast as the tunnels do ---- */
+.rail-flow { display: grid; gap: 6px; margin: 0 0 var(--sp-3); padding: 0 var(--sp-1); border: 0; background: none; color: inherit; text-align: start; }
+.rail-flow svg { display: block; width: 100%; height: auto; border-radius: var(--r-3); }
+.rail-flow .val { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 var(--sp-2); font-size: var(--fs-xs); color: var(--text-3); }
+.rail-flow .val b { color: var(--water); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: var(--nums); }
+.rail-flow.is-dry .val b { color: var(--text-3); }
+.rail-flow .earth { fill: var(--earth); }
+.rail-flow .air { fill: url(#rf-air); }
+.rail-flow .edge { fill: none; stroke: var(--ochre); stroke-width: 1.6; }
+.rail-flow .heap { fill: var(--ochre); }
+.rail-flow .hole { fill: var(--bed); }
+.rail-flow .fall { fill: url(#rf-fall); }
+.rail-flow .pool { fill: var(--water-deep); }
+.rail-flow .wave { fill: var(--water); animation: rf-wave var(--pace, 5s) linear infinite; }
+.rail-flow .wave.back { fill: var(--water-bright); opacity: 0.42; animation-duration: calc(var(--pace, 5s) * 1.7); }
+.rail-flow.is-dry .wave, .rail-flow.is-dry .pool { display: none; }
+@keyframes rf-wave { from { transform: translateX(0); } to { transform: translateX(calc(var(--dir, 1) * -56px)); } }
+@media (max-width: 1099px), (max-height: 639px) { .rail-flow { display: none; } }
+
+/* ---- stillness ---- */
+.is-low :is(.qdig *, .skeleton i, .skeleton i::after, .wave, .dot, .live i, .page > *, .page > * > *, tr, .t-row, .att-list li, .page-title > *), .is-low #app.is-rising::after { animation: none !important; }
+.is-low .qdig :is(.ground, .shaft, .bed, .water) { stroke-dashoffset: 0; }
+.is-low .qdig .mound { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton i::after, #app.is-rising::after { display: none; }
+  .qdig .ray { opacity: 0.6; }
+}

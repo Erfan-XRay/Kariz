@@ -15,14 +15,15 @@ const cp = (a, b) => fs.cpSync(a, b, { recursive: true });
 const panel = path.join(site, "src/styles/panel");
 rm(panel);
 fs.mkdirSync(panel, { recursive: true });
-cp(path.join(repo, "design/tokens.css"), path.join(panel, "tokens.css"));
+cp(path.join(repo, "panel/web/src/tokens.css"), path.join(panel, "tokens.css"));
 cp(path.join(repo, "panel/web/src/fonts"), path.join(panel, "fonts"));
 
-// The panel's drawing helpers, which the hero scene shares with the panel's own scenes.
+// The qanat of the panel's sign-in page, with its still pictures: the hero walks through it.
 const scripts = path.join(site, "src/scripts/panel");
 rm(scripts);
 fs.mkdirSync(scripts, { recursive: true });
-cp(path.join(repo, "panel/web/src/draw.ts"), path.join(scripts, "draw.ts"));
+cp(path.join(repo, "panel/web/src/gallery.ts"), path.join(scripts, "gallery.ts"));
+cp(path.join(repo, "panel/web/src/assets"), path.join(scripts, "assets"));
 
 // The live demo: the panel's own code with sample data (panel/web/demo), so it always looks and
 // works like the panel of this checkout.

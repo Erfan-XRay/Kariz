@@ -2,8 +2,13 @@
 import Base from "../layouts/Base.astro";
 import TunnelDiagram from "./TunnelDiagram.astro";
 import Chooser from "./Chooser.astro";
+import Channel from "./Channel.astro";
 import { DOWNLOADS, REPO, VERSION, count, href, num } from "../lib/site";
 import type { Lang } from "../lib/site";
+import nightWide from "../scripts/panel/assets/gallery-night-wide.webp?url";
+import nightTall from "../scripts/panel/assets/gallery-night-tall.webp?url";
+import dawnWide from "../scripts/panel/assets/gallery-dawn-wide.webp?url";
+import dawnTall from "../scripts/panel/assets/gallery-dawn-tall.webp?url";
 
 const { lang } = Astro.props as { lang: Lang };
 const n = (x: string | number) => num(lang, x);
@@ -14,7 +19,12 @@ const T = {
     downloadsTitle: "Downloads of the release archives, all versions together",
     lead: "A fast, light tunnel between two servers, in Rust. Seven transports, TCP and UDP, games and CDNs, and a web panel with a live map. Water finds its way underground.",
     start: "Get started",
-    scroll: "scroll: down the well",
+    scroll: "Scroll to walk in",
+    stops: [
+      ["Users come down one well", "They connect to a server near them, the entry, over TCP or UDP, as they would to any other."],
+      ["The water runs in the dark", "Kariz carries their traffic between your two servers in one encrypted channel, over the transport that suits your network."],
+      ["And it surfaces where you need it", "At the exit it reaches the real targets: your panel, your VPN, your game server."],
+    ],
     s1: "What Kariz is",
     l1: "Kariz (کاریز) is the ancient Persian underground channel: wells dug from the surface, water carried in the dark. It links two servers with an encrypted tunnel. Users connect to the entry; Kariz carries their TCP and UDP traffic to the exit, which reaches the real targets.",
     nums: [
@@ -49,12 +59,17 @@ const T = {
     notes: `Version ${VERSION}`,
   },
   fa: {
-    kicker: `نسخهٔ ${n(VERSION)}`,
+    kicker: `نسخهٔ ⁦${n(VERSION)}⁩`,
     downloads: DOWNLOADS === null ? "" : `${count("fa", DOWNLOADS)} دانلود`,
     downloadsTitle: "دانلود آرشیوهای نسخه‌ها، همهٔ نسخه‌ها با هم",
     lead: "تانلی سریع و سبک بین دو سرور، نوشته‌شده با Rust. هفت ترنسپورت، TCP و UDP، بازی و CDN، و یک پنل وب با نقشهٔ زنده. آب، راهش را از زیر زمین پیدا می‌کند.",
     start: "شروع کار",
-    scroll: "اسکرول: پایین چاه",
+    scroll: "برای رفتن به داخل، اسکرول کنید",
+    stops: [
+      ["کاربرها از یک چاه وارد می‌شوند", "به سرور نزدیک خودشان، یعنی ورودی، وصل می‌شوند؛ با TCP یا UDP، مثل هر سرور دیگری."],
+      ["آب در تاریکی راهش را می‌رود", "کاریز ترافیکشان را در یک کانال رمزشده بین دو سرور شما می‌برد، با ترنسپورتی که به شبکهٔ شما می‌خورد."],
+      ["و همان‌جا که لازم است بیرون می‌آید", "در خروجی به مقصدهای واقعی می‌رسد: پنل شما، VPN شما، سرور بازی شما."],
+    ],
     s1: "کاریز چیست",
     l1: "کاریز همان مجرای زیرزمینی آب در ایران قدیم است: چاه‌هایی که از سطح زمین کنده می‌شدند و آبی که در تاریکی راهش را می‌رفت. این برنامه دو سرور را با یک تانل رمزنگاری‌شده به هم وصل می‌کند. کاربرها به ورودی (entry) وصل می‌شوند؛ کاریز ترافیک TCP و UDPشان را به خروجی (exit) می‌رساند و خروجی به مقصدهای واقعی دسترسی دارد.",
     nums: [
@@ -91,18 +106,24 @@ const T = {
 }[lang];
 ---
 
-<Base lang={lang} title="Kariz" description={T.lead} path="/" current="home">
+<Base lang={lang} title="Kariz" description={T.lead} path="/" current="home" over>
   <section class="hero" data-hero aria-labelledby="hero-title">
     <div class="hero-stick">
-      <div class="nojs-sky" aria-hidden="true"></div>
-      <canvas data-hero-canvas aria-hidden="true"></canvas>
-      <div class="hero-text" data-fade>
+      <div class="gallery" data-gallery aria-hidden="true">
+        {([["night", nightWide, nightTall], ["dawn", dawnWide, dawnTall]] as const).map(([theme, wide, tall]) => (
+          <picture class={`of-${theme}`}>
+            <source media="(max-width: 899px)" srcset={tall} />
+            <img src={wide} alt="" loading={theme === "night" ? "eager" : "lazy"} fetchpriority={theme === "night" ? "high" : undefined} />
+          </picture>
+        ))}
+      </div>
+      <div class="hero-text" data-theme="night" data-stop>
         <p class="kicker">
-          {T.kicker}
+          <bdi>{T.kicker}</bdi>
           {T.downloads && (
             <>
               <span aria-hidden="true"> · </span>
-              <a class="downloads" href={`${REPO}/releases`} title={T.downloadsTitle}>{T.downloads}</a>
+              <a class="downloads" href={`${REPO}/releases`} title={T.downloadsTitle}><bdi>{T.downloads}</bdi></a>
             </>
           )}
         </p>
@@ -112,13 +133,18 @@ const T = {
           <a class="btn primary" href={href(lang, "/docs/getting-started/")}>{T.start}</a>
           <a class="btn" href={href(lang, "/try/")}>{lang === "fa" ? "پنل را امتحان کنید" : "Try the panel"}</a>
         </div>
+        <p class="hero-cue" aria-hidden="true"><i></i>{T.scroll}</p>
       </div>
-      <div class="hero-cue" data-fade aria-hidden="true"><span>{T.scroll} ↓</span></div>
+      {T.stops.map(([h, p]) => (
+        <div class="hero-text hero-stop" data-theme="night" data-stop>
+          <h2>{h}</h2>
+          <p class="lead">{p}</p>
+        </div>
+      ))}
     </div>
   </section>
 
   <section class="stratum" aria-labelledby="s1">
-    <span class="depth" aria-hidden="true">−{n(4)} m</span>
     <div class="wrap">
       <h2 id="s1">{T.s1}</h2>
       <p class="lead">{T.l1}</p>
@@ -132,27 +158,24 @@ const T = {
   </section>
 
   <section class="stratum alt" aria-labelledby="s2">
-    <span class="depth" aria-hidden="true">−{n(12)} m</span>
     <div class="wrap">
       <h2 id="s2">{T.s2}</h2>
       <p class="lead">{T.l2}</p>
       <TunnelDiagram lang={lang} />
-      <p><a href={href(lang, "/docs/how-it-works/")}>{T.more} →</a></p>
+      <p><a href={href(lang, "/docs/how-it-works/")}>{T.more} {lang === "fa" ? "←" : "→"}</a></p>
     </div>
   </section>
 
   <section class="stratum" aria-labelledby="s3">
-    <span class="depth" aria-hidden="true">−{n(25)} m</span>
     <div class="wrap">
       <h2 id="s3">{T.s3}</h2>
       <p class="lead">{T.l3}</p>
       <Chooser lang={lang} />
-      <p><a href={href(lang, "/docs/transports/")}>{T.more} →</a></p>
+      <p><a href={href(lang, "/docs/transports/")}>{T.more} {lang === "fa" ? "←" : "→"}</a></p>
     </div>
   </section>
 
   <section class="stratum alt" aria-labelledby="s4">
-    <span class="depth" aria-hidden="true">−{n(40)} m</span>
     <div class="wrap">
       <h2 id="s4">{T.s4}</h2>
       <p class="lead">{T.l4}</p>
@@ -165,24 +188,23 @@ const T = {
   </section>
 
   <section class="stratum" aria-labelledby="s5">
-    <span class="depth" aria-hidden="true">−{n(60)} m</span>
     <div class="wrap">
       <h2 id="s5">{T.s5}</h2>
       <p class="lead">{T.l5}</p>
       <div class="install">
         <div class="prose cmd" dir="ltr"><pre tabindex="0"><code>{T.cmd}</code></pre></div>
       </div>
-      <p style="margin-top:var(--sp-5)">
+      <p class="actions" style="margin-top:var(--sp-5)">
         <a class="btn primary" href={href(lang, "/docs/")}>{T.next}</a>
         <a class="btn" href={REPO}>{T.gh}</a>
       </p>
     </div>
   </section>
+  <Channel />
 </Base>
 
 <script>
   import { startHero } from "../scripts/hero";
   const section = document.querySelector<HTMLElement>("[data-hero]");
-  const canvas = document.querySelector<HTMLCanvasElement>("[data-hero-canvas]");
-  if (section && canvas) startHero(canvas, section, [...document.querySelectorAll<HTMLElement>("[data-fade]")]);
+  if (section) startHero(section);
 </script>

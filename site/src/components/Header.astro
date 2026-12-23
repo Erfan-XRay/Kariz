@@ -7,13 +7,14 @@ interface Props {
   path: string;
   hasOther: boolean;
   current: "docs" | "try" | "home";
+  over?: boolean;
 }
-const { lang, path, hasOther, current } = Astro.props;
+const { lang, path, hasOther, current, over = false } = Astro.props;
 const t = ui[lang];
 const other = otherLang(lang);
 ---
 
-<header class="top">
+<header class="top" data-over={over || undefined}>
   <div class="wrap">
     <button class="sq menu-btn" type="button" data-menu aria-label={t.menu} aria-expanded="false" aria-controls="side">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>

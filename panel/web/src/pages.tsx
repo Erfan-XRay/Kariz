@@ -18,7 +18,7 @@ import { ArrangeServers, arranged } from "./Arrange";
 import { More, noteOf, pairOf } from "./Choice";
 import { hostPort, linkPorts, reverseOk, transportLabel } from "./transport";
 import { ServerUsageDialog, ServerUsageLine, UsageSettingsRows } from "./Usage";
-import { Card, CodeBlock, CopyValue, Dialog, Icon, Menu, Odo, Seg, Sep, Skeleton, Sparkline, StatePill, useAgo } from "./ui";
+import { Card, CodeBlock, CopyValue, Dialog, Icon, Menu, Odo, QanatLoader, Seg, Sep, Skeleton, Sparkline, StatePill, useAgo } from "./ui";
 
 // ---------------------------------------------------------------- the map
 
@@ -112,7 +112,9 @@ export function MapPage({
     return (
       <div className="page is-on">
         <div className="card">
-          <Skeleton rows={1} height={440} />
+          <div className="map-wait">
+            <QanatLoader />
+          </div>
         </div>
         <Skeleton rows={2} height={120} />
       </div>

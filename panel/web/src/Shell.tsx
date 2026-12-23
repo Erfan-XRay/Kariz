@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Route } from "./App";
+import { rateParts } from "./derive";
 import { useApp } from "./store";
 import { CHANNEL_HANDLE, CHANNEL_URL, ChannelLink, Copyright, Dialog, Icon, useFocusTrap, useMark } from "./ui";
 import logo from "./logo.svg";
@@ -35,6 +36,7 @@ export function Shell({
   notice,
   items = [],
   attention = {},
+  flow,
   children,
 }: {
   route: Route;
@@ -51,6 +53,8 @@ export function Shell({
   items?: Command[];
   /** How many things on a page need a look (offline servers, broken tunnels). */
   attention?: Partial<Record<PageId, number>>;
+  /** What runs through all the tunnels together, in Mbit/s; null until the first reading. */
+  flow: number | null;
   children: ReactNode;
 }) {
   const { t, lang, setLang, theme, setTheme, low, setLow, toasts, dismiss, num } = useApp();
@@ -139,6 +143,7 @@ export function Shell({
           {mark && <span className="rail-mark" aria-hidden="true" style={mark} />}
           {PAGES.filter((p) => p !== "settings").map(item)}
           <div className="rail-spacer" />
+          {flow !== null && <RailFlow mbps={flow} />}
           {item("settings")}
           <button className="rail-item rail-extra" type="button" onClick={onLogout}>
             <Icon name="exit" size={22} />
@@ -260,6 +265,56 @@ export function Shell({
         ))}
       </div>
     </section>
+  );
+}
+
+/** The qanat in miniature under the menu, on every page: its water runs as fast as the tunnels do. */
+function RailFlow({ mbps }: { mbps: number }) {
+  const { t, num } = useApp();
+  const r = rateParts(mbps);
+  // Stepped, so that a new pace does not make the waves jump at every reading.
+  const pace = mbps < 1 ? 9 : mbps < 50 ? 6 : mbps < 300 ? 4 : mbps < 1000 ? 2.8 : 1.8;
+  const wave = (y: number, h: number) => `M-56 ${y} q14 -${h} 28 0 ${"t28 0 ".repeat(12)}V96 H-56 Z`;
+  return (
+    <div className={`rail-flow ${mbps < 0.01 ? "is-dry" : ""}`} style={{ ["--pace" as string]: `${pace}s` }}>
+      <svg viewBox="0 0 216 96" aria-hidden="true">
+        <defs>
+          <linearGradient id="rf-air" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--stratum-1)" stopOpacity="0" />
+            <stop offset="1" stopColor="var(--ray)" stopOpacity="0.28" />
+          </linearGradient>
+          <linearGradient id="rf-fall" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--ray)" stopOpacity="0.85" />
+            <stop offset="1" stopColor="var(--ray)" stopOpacity="0.05" />
+          </linearGradient>
+          <clipPath id="rf-gallery">
+            <rect x="0" y="66" width="216" height="22" />
+          </clipPath>
+        </defs>
+        <rect className="air" width="216" height="26" />
+        <rect className="earth" y="26" width="216" height="70" />
+        <rect className="hole" y="60" width="216" height="28" />
+        {[38, 108, 178].map((x) => (
+          <g key={x}>
+            <path className="heap" d={`M${x - 17} 26 Q${x - 11} 14 ${x - 6} 26 Z M${x + 6} 26 Q${x + 11} 14 ${x + 17} 26 Z`} />
+            <rect className="hole" x={x - 6} y="25" width="12" height="38" />
+            <path className="fall" d={`M${x - 5} 25 H${x + 5} L${x + 15} 88 H${x - 15} Z`} />
+          </g>
+        ))}
+        <path className="edge" d="M0 26 H32 M44 26 H102 M114 26 H172 M184 26 H216" />
+        <g clipPath="url(#rf-gallery)">
+          <rect className="pool" y="77" width="216" height="11" />
+          <path className="wave back" d={wave(75, 5)} />
+          <path className="wave" d={wave(78, 4)} />
+        </g>
+      </svg>
+      <div className="val">
+        <span>{t("m.through")}</span>
+        <b dir="ltr">
+          {num(r.value, r.decimals)} {r.unit}
+        </b>
+      </div>
+    </div>
   );
 }
 

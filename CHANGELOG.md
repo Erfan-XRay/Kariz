@@ -5,6 +5,24 @@
 - **The [live demo](https://erfan-xray.github.io/Kariz/try/) is the panel itself**, with sample data, so
   it always has the panel's look: build a tunnel, run a speed test, stop and restart things.
 
+- **The sign-in page stands you inside a kariz.** A gallery cut in the earth, light falling down the
+  wells onto running water, a bucket on its rope and an oil lamp in the wall; moonlight in Night and
+  sun in Dawn. The water answers as you type, and signing in walks you out into the light. It is
+  drawn live where the graphics card can take it and is a still picture where it cannot, or with the
+  low-power switch on.
+- **The panel has more life in it.** Loading digs the wells and lets the water in, lists show their
+  shape while they wait, pages come in from the top down, the Map has a moon or a sun with light down
+  its wells, and on a wide screen a small qanat under the menu runs as fast as your tunnels do. The
+  low-power switch stops all of it.
+- **The [site](https://erfan-xray.github.io/Kariz/) opens inside the same kariz.** Scrolling walks along
+  the gallery, from well to well, and each stop says a step of what a tunnel does. The whole site has
+  the panel's new colours and shapes, in Night and Dawn.
+- **A new logo:** three wells of light and the water under them, clear down to the smallest icon. It is in
+  the panel, the site, the README and the link previews.
+- **The panel on a phone's home screen has its icon** and opens like an app, on iOS and Android
+  ([Using the panel](https://github.com/Erfan-XRay/Kariz/blob/main/docs/using-the-panel.md#handy-things)).
+- **Fixed:** while the panel was still loading, a page's title said there were 0 tunnels or servers.
+
 ## 3.0.0-beta.1 - 2026-12-23
 
 A beta of 3.0.0: the panel is designed again from the sign-in page on, for desktop and phone, and a

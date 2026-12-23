@@ -3,12 +3,12 @@
 The visual language of the web panel: "Kariz at night". This document is the reference for
 building it.
 
-> The panel was rebuilt since: its own tokens are in
-> [panel/web/src/tokens.css](../panel/web/src/tokens.css), calmer in colour and with no gold outlines.
-> The metaphor (1), the type (3) and the rules for status and contrast still hold for it; the colours
-> below are those of the docs site.
+> The panel and the docs site share one set of tokens,
+> [panel/web/src/tokens.css](../panel/web/src/tokens.css), rebuilt since this was written: calmer in
+> colour and with no gold outlines. The metaphor (1), the roles of the colours (2), the type (3) and
+> the rules for status and contrast hold for both.
 
-The site's tokens are in [tokens.css](tokens.css). To see every screen without a server, run the
+To see every screen without a server, run the
 panel with sample data: `npm run demo` in [panel/web](../panel/web/) (the
 [live demo](https://erfan-xray.github.io/Kariz/try/) of the docs site is the same).
 
@@ -26,8 +26,7 @@ panel with sample data: `npm run demo` in [panel/web](../panel/web/) (the
 
 ## 2. Colour
 
-Components use semantic tokens only. Raw brand colours (`--navy-*`, `--gold-*`,
-`--water-*`) are for the scene art (the map, the login, the loader).
+Components use semantic tokens only.
 
 | Role | Token | Use | Do not use for |
 |---|---|---|---|
@@ -39,19 +38,8 @@ Components use semantic tokens only. Raw brand colours (`--navy-*`, `--gold-*`,
 
 Status never relies on colour alone: every state also has an icon and a word.
 
-Contrast (WCAG ratio on `--bg` / `--stratum-1` / `--stratum-2`):
-
-| Night | | Dawn | |
-|---|---|---|---|
-| `--text` #eef2f7 | 15.6 / 14.6 / 12.9 | `--text` #0b1f34 | 14.6 / 13.0 / 11.4 |
-| `--text-2` #a9b8cc | 8.7 / 8.2 / 7.2 | `--text-2` #3a4f66 | 7.4 / 6.6 / 5.8 |
-| `--text-3` #7f92ab | 5.5 / 5.2 / 4.6 | `--text-3` #4f6175 | 5.9 / 5.2 / 4.6 |
-| `--accent` #e9c46a | 10.5 / 9.8 / 8.7 | `--accent` #7a4e00 | 6.3 / 5.6 / 4.9 |
-| `--water` #34d0c3 | 9.2 / 8.6 / 7.6 | `--water` #0a6e65 | 5.4 / 4.8 / 4.2 (large text and icons on `--stratum-2`) |
-| `--danger` #ff7a7a | 6.9 / 6.5 / 5.8 | `--danger` #b42318 | 5.8 / 5.1 / 4.5 |
-
-`--on-accent` on `--accent`: 11.0 (Night), 8.2 (Dawn, with the fill #d9a441 for large
-buttons) or white text on #7a4e00.
+Every text token has a contrast of at least 4.5:1 on the surfaces it is used on; the axe tests of the
+panel and the site check it in both themes.
 
 ## 3. Type
 
@@ -97,7 +85,7 @@ update.
 | `--dur-short` | 200 | toggles, chips, tooltips |
 | `--dur-mid` | 320 | drawers, panels, list changes |
 | `--dur-long` | 560 | page transitions |
-| `--dur-scene` | 1200 | the login descent |
+| `--dur-scene` | 900 | signing in: out of the gallery, to the light |
 
 - Enter with `--ease-out`, leave with `--ease-in` and about 30 % faster.
 - Water uses `--ease-water` and constant speed along a path.
@@ -105,19 +93,19 @@ update.
 - Everything moving has a meaning (traffic, a state change, where something went).
 - `prefers-reduced-motion` and the low-power switch: particles stop (the channel shows
   a still gradient whose brightness follows throughput), transitions become short fades,
-  the loader shows a static logo with a progress line.
+  the loader stands still, with its water in it.
 - Animation pauses in a hidden tab and for parts of the map off screen.
 
 ## 7. Signature pieces
 
-- **Loader:** three wells; a drop falls down one shaft, runs along the sloping channel
-  and leaves as the logo's arrow, in a loop of about 1.6 s. Used at start-up (after the
-  logo draws itself) and for long waits; short waits use a thin water line under the sky
-  strip instead of a spinner.
-- **Login:** a desert night (stars, dunes, the horizon, three wells). The form sits in
-  the sky. Success: the view descends a shaft (1.2 s) into the dashboard. Failure: the
-  field shakes once and the water below ripples. A one-time link signs in by itself,
-  showing the descent.
+- **Logo:** three wells, each deeper than the last, with the light in them and the water under
+  them. [assets/logo.svg](../assets/logo.svg) is the one source; [brand/render.mjs](brand/render.mjs)
+  makes every icon, the README banner and the link preview card from it.
+- **Loader:** a qanat being dug: the ground, four wells one after the other, then the water runs.
+  Used at start-up and while the map is on its way; lists show their own shape while they wait.
+- **Sign-in:** inside the gallery: light down the wells, running water, a bucket and a lamp
+  (panel/web/src/gallery.ts; the site's front page walks through the same one). A key pressed
+  drops into the water, a refusal makes the lamp gutter, success walks out into the light.
 - **The map:** wells on the horizon, channels between them, particles for traffic. Hover a
   channel for its numbers; click it to open the tunnel.
 - **Odometer numbers:** counters roll digit by digit when they change.
@@ -136,7 +124,7 @@ What each screen of the panel settles:
 
 | Screen | Pattern |
 |---|---|
-| **Sign-in** | A look down a brick well, with the form beside it: the password or a one-time link. Success dives into the well; failure shakes the field once. |
+| **Sign-in** | The gallery of a qanat, with the form beside it: the password or a one-time link. Success walks out into the light; failure shakes the field once. |
 | **Map** (home) | What needs a hand first, then one sentence on how things are, the live cross-section with the total rate, the tunnels by traffic and the load of the servers. |
 | **Servers** | A card (or a row) per server: a well whose water level is its CPU load, the meters, its addresses, its usage, and the actions in a menu. An offline server says why and how to bring it back. |
 | **Add a server** | A dialog: a name and one command with a join code that works once and counts down from 10 minutes. The other ways to join are a click away. The dialog waits with the qanat loader and turns to water when the server connects. |

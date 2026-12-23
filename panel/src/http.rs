@@ -188,7 +188,7 @@ async fn asset(uri: Uri) -> Response<Body> {
         HeaderValue::from_static(
             "default-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; \
              img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; \
-             worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; base-uri 'none'; \
+             worker-src 'none'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
              form-action 'self'",
         ),
     );
@@ -209,7 +209,9 @@ fn mime_of(name: &str) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" => "application/json",
+        "webmanifest" => "application/manifest+json",
         "svg" => "image/svg+xml",
+        "webp" => "image/webp",
         "png" => "image/png",
         "woff2" => "font/woff2",
         "ico" => "image/x-icon",
