@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 3.0.0-beta.2 - 2026-12-23
+
+The second beta of 3.0.0: the sign-in page, the loading and the site feel like a real kariz, with a new
+logo and an icon for your phone's home screen. Nothing changes on the wire or in the config files.
 
 - **The [live demo](https://erfan-xray.github.io/Kariz/try/) is the panel itself**, with sample data, so
   it always has the panel's look: build a tunnel, run a speed test, stop and restart things.
