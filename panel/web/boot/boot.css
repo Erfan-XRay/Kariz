@@ -1,0 +1,99 @@
+/* The first paint (boot.html). It stands in the page itself, so it is there before app.css is;
+   it knows nothing of the tokens. Night unless <html> says Dawn (boot.js). */
+html { color-scheme: dark; background: #10151e; }
+html[data-theme="dawn"] { color-scheme: light; background: #eff3f7; }
+body { margin: 0; }
+#boot {
+  --sky: linear-gradient(#121d32, #141a28 24%, #231d22 36%, #120c0a 60%);
+  --e1: #3a261b; --e2: #22150f; --e3: #100a08;
+  --hill1: #1c2231; --hill2: #1d1b23; --rim: rgb(240 179 76 / .6);
+  --hole: #0c0706; --heap: #33241c; --lit: rgb(224 150 88 / .38); --strata: rgb(255 214 170 / .055);
+  --d1: rgb(240 160 84 / .3); --vig: .85; --pebble: rgb(224 150 88 / .12); --word: #f6ead8; --say: #e4d3c0;
+  position: fixed; inset: 0; z-index: 70; overflow: hidden; background: var(--sky);
+}
+[data-theme="dawn"] #boot {
+  --sky: linear-gradient(#edecea, #f6ebdf 24%, #fbdcb9 36%, #7a4a2b 60%);
+  --e1: #dcb48b; --e2: #a86f45; --e3: #5e3620;
+  --hill1: #dcdbe0; --hill2: #e9d3c0; --rim: rgb(255 255 255 / .95);
+  --hole: #4a2a18; --heap: #d3a77d; --lit: rgb(255 240 214 / .75); --strata: rgb(70 34 12 / .1);
+  --d1: rgb(255 190 110 / .75); --vig: .5; --pebble: rgb(255 226 186 / .16); --word: #4a2814; --say: #fff3e4;
+}
+.b-scene { position: absolute; inset: 0; width: 100%; height: 100%; stroke-linecap: round; }
+
+.b-stars { stroke: #e9f0ff; opacity: .5; }
+[data-theme="dawn"] .b-stars { display: none; }
+.b-e1 { stop-color: var(--e1); } .b-e2 { stop-color: var(--e2); } .b-e3 { stop-color: var(--e3); }
+.b-d1 { stop-color: var(--d1); } .b-d2 { stop-color: var(--d1); stop-opacity: 0; }
+.b-hill1 { fill: var(--hill1); } .b-hill2 { fill: var(--hill2); }
+.b-rim, .b-strata, .b-lip { fill: none; stroke: var(--rim); stroke-width: 1.6; }
+.b-strata { stroke: var(--strata); stroke-width: 9; }
+.b-lip { stroke: #ffe3a6; stroke-width: 2.4; }
+.b-hole, .b-mouth { fill: var(--hole); } .b-heap { fill: var(--heap); } .b-lit { fill: var(--lit); }
+.b-halo { fill: url(#b-halo); } .b-round { fill: url(#b-round); }
+.b-pebbles { stroke: var(--pebble); stroke-width: 5; }
+.b-v1 { stop-color: var(--e3); stop-opacity: 0; } .b-v2 { stop-color: var(--e3); stop-opacity: var(--vig); }
+.b-ray { fill: url(#b-ray); }
+.b-tunnel { fill: none; stroke: var(--hole); stroke-width: 146; }
+.b-light { fill: url(#b-light); } .b-fall { fill: url(#b-fall); } .b-up { fill: url(#b-up); }
+.b-motes { stroke: #fffaf0; stroke-width: 4; }
+.b-drop { fill: #a9fff4; opacity: 0; }
+.b-water { fill: none; stroke: url(#b-water); stroke-width: 84; }
+.b-deep { fill: none; stroke: #064a48; stroke-width: 30; opacity: .34; }
+.b-flow use { fill: none; stroke: #e2fffb; stroke-width: 2.4; opacity: .42; stroke-dasharray: 70 160 26 164; }
+.b-flow .b-thin { stroke-width: 1.8; opacity: .5; stroke-dasharray: 34 92 110 184; }
+.b-flow .b-slow { stroke: #075f5a; stroke-width: 5; opacity: .42; stroke-dasharray: 60 210 24 126; }
+.b-flow .b-top { stroke-width: 3; opacity: .85; stroke-dasharray: 190 46 130 54; }
+.b-pool { fill: url(#b-pool); }
+.b-ring { fill: none; stroke: #f0fffd; stroke-width: 2.5; opacity: 0; transform: scale(.1); }
+.b-word { fill: var(--word); }
+
+.b-say {
+  position: absolute; inset: auto 0 max(6vh, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 14px; padding: 0 24px;
+  color: var(--say); font: 500 16px/1.7 "Space Grotesk", "Estedad", system-ui, "Segoe UI", Tahoma, sans-serif; text-align: center;
+}
+.b-say p, .b-no { max-width: 34em; margin: 0; text-wrap: balance; }
+.b-say button { min-height: 44px; padding: 0 24px; border: 0; border-radius: 10px; background: #f0b34c; color: #211502; font: inherit; font-weight: 600; cursor: pointer; }
+.b-say button:hover { background: #ffcb76; }
+.b-say button:focus-visible { outline: 2px solid var(--say); outline-offset: 3px; }
+.b-say button[hidden] { display: none; }
+.b-no { position: absolute; inset: auto 0 6vh; margin: auto; padding: 0 24px; color: var(--say); text-align: center; font: 16px/1.7 system-ui, Tahoma, sans-serif; }
+
+/* The light comes down the wells, the water comes along under them, and then it lives. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.is-low) {
+    & .b-w1 { --at: 0s; } & .b-w2 { --at: .12s; } & .b-w3 { --at: .24s; }
+    & :is(.b-light, .b-round) { transform-box: fill-box; transform-origin: 50% 0; animation: b-pour .7s calc(.05s + var(--at)) cubic-bezier(.3, .8, .3, 1) backwards; }
+    & .b-fall { animation: b-in .6s calc(.5s + var(--at)) backwards, b-breathe 3.4s calc(1.2s + var(--at) * 5) ease-in-out infinite; }
+    & .b-up { animation: b-in .9s calc(.3s + var(--at)) backwards, b-breathe 4.6s calc(1.3s + var(--at) * 7) ease-in-out infinite; }
+    & .b-halo { animation: b-in 1s .15s backwards; }
+    & .b-deep { animation: b-in .5s .8s backwards; }
+    & .b-water { stroke-dasharray: 1800 2100; animation: b-arrive 1.25s .1s cubic-bezier(.35, .1, .3, 1) backwards; }
+    & .b-flow { animation: b-in .5s .95s backwards; }
+    & .b-flow use { animation: b-run 2.6s linear infinite; }
+    & .b-flow .b-slow { animation-duration: 4.4s; }
+    & .b-flow .b-thin { animation-duration: 3.1s; }
+    & .b-flow .b-top { animation-duration: 3.4s; }
+    & .b-pool { animation: b-breathe 2.6s calc(var(--at) * 4) ease-in-out infinite; }
+    & .b-motes { animation: b-mote 4.2s calc(.7s + var(--at) * 5) linear infinite backwards; }
+    & .b-drop { animation: b-fall 2.7s calc(1.1s + var(--at) * 6) cubic-bezier(.5, 0, .9, .6) infinite; }
+    & .b-ring { animation: b-ring 2.7s calc(1.1s + var(--at) * 6) ease-out infinite; }
+    & .b-far { animation: b-breathe 3.8s ease-in-out infinite; }
+    & .b-word { animation: b-in .7s .1s backwards; }
+  }
+}
+@keyframes b-in { from { opacity: 0; } }
+@keyframes b-pour { from { opacity: 0; transform: scaleY(.12); } 30% { opacity: 1; } }
+@keyframes b-arrive { from { stroke-dashoffset: 1476; } to { stroke-dashoffset: 0; } }
+@keyframes b-run { to { stroke-dashoffset: -420; } }
+@keyframes b-breathe { 50% { opacity: .45; } }
+@keyframes b-mote { from { opacity: 0; transform: translateY(-14px); } 25%, 70% { opacity: .8; } to { opacity: 0; transform: translateY(34px); } }
+@keyframes b-fall { from { opacity: 0; transform: none; } 6% { opacity: 1; } 21% { opacity: 1; } 22%, to { opacity: 0; transform: translateY(100px); } }
+@keyframes b-ring { 0%, 21% { opacity: 0; transform: scale(.1); } 24% { opacity: .9; } 60%, to { opacity: 0; transform: none; } }
+
+/* Away: down into the gallery the sign-in stands in, or up to the land the panel stands on. */
+#boot.is-off { pointer-events: none; opacity: 0; transition: opacity .42s ease-out; }
+#boot.is-off .b-scene { transform: translateY(7%); transition: transform .42s cubic-bezier(.4, 0, .6, 1); }
+#boot.is-off.to-login { transition: opacity .5s .08s ease-in; }
+#boot.is-off.to-login .b-scene { transform: scale(2.1); transform-origin: 50% 58%; transition: transform .58s cubic-bezier(.55, 0, .8, .5); }
+.is-low #boot.is-off, .is-low #boot.is-off .b-scene { transform: none; transition-duration: .12s; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) { #boot.is-off, #boot.is-off .b-scene { transform: none !important; transition-duration: .12s !important; transition-delay: 0s !important; } }

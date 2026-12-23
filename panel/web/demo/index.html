@@ -11,9 +11,28 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./app.webmanifest" />
     <meta name="apple-mobile-web-app-title" content="Kariz" />
-    <meta name="theme-color" content="#10151e" />
+    <meta name="theme-color" content="#121d32" />
+    <meta name="color-scheme" content="dark" />
+    <script>
+      // The look the address asks for, before the loading screen paints with it.
+      //   ?lang=en|fa    the language (Persian if it is left out)
+      //   ?theme=dawn|night    the theme (the docs site's own if it is left out, else Night)
+      (() => {
+        const query = new URLSearchParams(location.search);
+        const one = (key, allowed, otherwise) => (allowed.includes(query.get(key)) ? query.get(key) : otherwise);
+        try {
+          const site = localStorage.getItem("kariz-site-theme") === "dawn" ? "dawn" : "night";
+          localStorage.setItem("kariz.lang", one("lang", ["fa", "en"], "fa"));
+          localStorage.setItem("kariz.theme", one("theme", ["night", "dawn"], site));
+        } catch {
+          // storage may be blocked: the panel then opens in Persian and Night
+        }
+      })();
+    </script>
+    <!-- boot:head -->
   </head>
   <body>
+    <!-- boot:body -->
     <div id="root"></div>
     <template id="demo-note">
       <p class="demo-note" lang="en" dir="ltr">Demo with sample data. Password: <b>kariz</b></p>

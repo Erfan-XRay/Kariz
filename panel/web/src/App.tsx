@@ -12,7 +12,7 @@ import { ServersDialog, UpdateDialog, UpdatePill, UpdatesSection, useUpdate } fr
 import { DonateDialog, DonateSection, GoalCard, GoalSums, useDonate, useGoalAfterUpdate } from "./Donate";
 import { pairTunnels, withMeta } from "./derive";
 import { useApp } from "./store";
-import { QanatLoader } from "./ui";
+import { bootDone, bootRetry, bootSay } from "./boot";
 
 type Screen = "boot" | "login" | "app";
 
@@ -37,24 +37,9 @@ function readRoute(): Route {
   return { page: page as PageId, tunnel: page === "tunnels" ? name : undefined, section: page === "settings" ? name : undefined };
 }
 
-function Boot({ note }: { note: string }) {
-  const { t } = useApp();
-  return (
-    <section id="boot" className="screen is-on" aria-label={t("a11y.loading")} aria-busy="true">
-      <div className="boot-inner">
-        <QanatLoader />
-        <p className="boot-note" role="status">
-          {note}
-        </p>
-      </div>
-    </section>
-  );
-}
-
 export function App() {
   const { t, num, toast } = useApp();
   const [screen, setScreen] = useState<Screen>("boot");
-  const [bootNote, setBootNote] = useState("");
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [loginError0, setLoginError0] = useState("");
   const [route, setRoute] = useState<Route>(readRoute);
@@ -89,28 +74,33 @@ export function App() {
     return () => removeEventListener("popstate", onPop);
   }, []);
 
-  const enter = useCallback((csrf: string | undefined) => {
+  /** `rise`: out of the sign-in's gallery, in the light its walk ends in. */
+  const enter = useCallback((csrf: string | undefined, rise = false) => {
     setCsrf(csrf);
-    setRising(true);
+    setRising(rise);
     setScreen("app");
   }, []);
 
-  // The logo shows only if the session takes a moment to look up. A link in the address signs in
-  // right here, without showing the sign-in form at all; only if it fails does the form come,
-  // with the reason.
+  // The loading screen of the page itself (boot.ts) is up until this knows where to go. A panel
+  // that does not answer is asked again: the sign-in form would not work either. A link in the
+  // address signs in right here, without showing the sign-in form at all; only if it fails does
+  // the form come, with the reason.
   useEffect(() => {
     let cancelled = false;
-    const wait = new Promise((r) => setTimeout(r, 120));
     void (async () => {
-      const s = await api.session().catch(() => ({ authenticated: false, has_password: false }) as SessionInfo);
-      if (cancelled) return;
+      let s: SessionInfo | null = null;
+      for (let tries = 1; !s; tries++) {
+        const late = new Promise<null>((r) => setTimeout(() => r(null), 10_000));
+        s = await Promise.race([api.session().catch(() => null), late]);
+        if (!s && !cancelled) await bootRetry(t("boot.noAnswer"), t("boot.again"), Math.min(tries * 2000, 10_000));
+        if (cancelled) return;
+      }
       setInfo(s);
       if (bootLink) {
-        setBootNote(t("login.checking"));
+        bootSay(t("login.checking"));
         try {
           const { csrf } = await api.loginWithLink(bootLink);
           const kept = await api.session().then((x) => x.authenticated, () => false);
-          await wait;
           if (cancelled) return;
           if (!kept) {
             setLoginError0(t("login.noCookie"));
@@ -121,15 +111,12 @@ export function App() {
           enter(csrf);
           setTimeout(() => toast(t("welcome"), "ok"), 500);
         } catch (e) {
-          await wait;
           if (cancelled) return;
           setLoginError0(loginError(e, true, t, num));
           setScreen("login");
         }
         return;
       }
-      await wait;
-      if (cancelled) return;
       if (s.authenticated) enter(s.csrf);
       else setScreen("login");
     })();
@@ -210,9 +197,17 @@ export function App() {
               : t("set.sub");
   const changed = () => setReload((n) => n + 1);
 
+  // The loading screen goes when there is something to see behind it: the sign-in form, or the
+  // panel with its first numbers, if they are quick.
+  useEffect(() => {
+    if (screen === "boot") return;
+    if (screen === "login" || !waiting) return void bootDone(screen);
+    const id = setTimeout(() => void bootDone("app"), 600);
+    return () => clearTimeout(id);
+  }, [screen, waiting]);
+
   return (
     <>
-      {screen === "boot" && <Boot note={bootNote} />}
       {screen === "login" && info && (
         <Login
           key={loginKey}
@@ -220,7 +215,7 @@ export function App() {
           initialError={loginError0}
           onSignedIn={(csrf) => {
             void api.session().then(setInfo).catch(() => {});
-            enter(csrf);
+            enter(csrf, true);
           }}
         />
       )}
