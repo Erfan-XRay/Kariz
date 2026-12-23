@@ -25,7 +25,7 @@ use crate::proxy_header::ProxyHeader;
 use crate::relay::{relay, relay_stream, Counters};
 #[cfg(feature = "quic")]
 use crate::session::quic::{accept_sessions, QuicSession};
-use crate::session::{is_full, maintain, ResetReason, Session, SessionPool};
+use crate::session::{is_full, maintain, ResetReason, Session, SessionPool, Via};
 use crate::stats::{ForwardStats, ProbeOutcome, Stats};
 #[cfg(feature = "quic")]
 use crate::transport::quic::{QuicDialer, QuicListener, QuicSettings};
@@ -89,13 +89,30 @@ pub async fn run(config: Config) -> Result<()> {
                     "entry: direct mode with mux, keeping sessions to the exit side"
                 );
                 let dialer = Arc::new(if config.tunnel.transport == TransportKind::Auto {
-                    Dial::auto(&transport, &config.tunnel.token, remote, &tuning)?
+                    let remotes: Vec<&str> = config.remotes().collect();
+                    Dial::auto(&transport, &config.tunnel.token, &remotes, &tuning)?
                 } else {
                     Dial::one(&transport, remote, &tuning)?
                 });
                 let pool = Arc::new(SessionPool::default());
+                let (p, s, link) = (pool.clone(), sessions.clone(), stats.peer.clone());
+                let come_back = dialer.come_back(crypto.clone(), move |over, via| {
+                    let session = MuxSession::over(over, Side::Client, s.clone());
+                    session.set_via(via);
+                    let session = Arc::new(Session::Kmux(session));
+                    link.session_up(&session);
+                    p.add(session.clone());
+                    session
+                });
+                if let Some(come_back) = come_back {
+                    tasks.spawn(async move {
+                        come_back.await;
+                        Ok(())
+                    });
+                }
                 for _ in 0..mux.connections {
                     let (dialer, crypto, pool) = (dialer.clone(), crypto.clone(), pool.clone());
+                    let (moves, watcher) = (dialer.moves(), dialer.clone());
                     let wait = tuning.dial_timeout + tuning.handshake_timeout;
                     let sessions = sessions.clone();
                     let connect = move || {
@@ -105,14 +122,15 @@ pub async fn run(config: Config) -> Result<()> {
                             let (link, via) = dialer.connect(&crypto, wait).await?;
                             let session = MuxSession::over(link, Side::Client, sessions);
                             if let Some(via) = via {
-                                session.set_transport(via);
+                                session.set_via(via);
                             }
                             Ok(Session::Kmux(session))
                         }
                     };
                     let (lifetime, link) = (mux.max_lifetime, stats.peer.clone());
                     tasks.spawn(async move {
-                        maintain("the exit side", link, connect, lifetime, move |s| {
+                        maintain("the exit side", link, connect, lifetime, moves, move |s| {
+                            watcher.watch(&s);
                             pool.add(s)
                         })
                         .await;
@@ -172,7 +190,7 @@ pub async fn run(config: Config) -> Result<()> {
                         Arc::new(move |link: Link, peer: SocketAddr, via: &'static str| {
                             let session = MuxSession::over(link, Side::Client, sessions.clone());
                             if !via.is_empty() {
-                                session.set_transport(via);
+                                session.set_via(Via::accepted(via));
                             }
                             let session = Arc::new(Session::Kmux(session));
                             link_stats.session_up(&session);
@@ -323,7 +341,7 @@ async fn quic_pool(
                 };
                 let (lifetime, link) = (mux.max_lifetime, stats.peer.clone());
                 tasks.spawn(async move {
-                    maintain("the exit side", link, connect, lifetime, move |s| {
+                    maintain("the exit side", link, connect, lifetime, None, move |s| {
                         pool.add(s)
                     })
                     .await;

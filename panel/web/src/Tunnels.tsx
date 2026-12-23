@@ -249,7 +249,13 @@ function SideFacts({ side, label }: { side: Tunnel["entry"]; label: string }) {
           <>
             <dt>{t("td.target")}</dt>
             <dd className="mono" dir="ltr">
-              {side.tunnel.remote}
+              {[side.tunnel.remote, ...(side.tunnel.fallback_remotes ?? [])].map((addr, i, all) => (
+                <span className="td-path" key={addr}>
+                  {all.length > 1 && <span className="muted">{num(i + 1)}. </span>}
+                  {addr}
+                  {all.length > 1 && s?.peer.connected && s.peer.remote === addr && <span className="tag via">{t("paths.now")}</span>}
+                </span>
+              ))}
             </dd>
           </>
         )}

@@ -232,13 +232,15 @@ servers. Good to know:
    (which reaches the real services), then a name (small letters, digits, dashes), made from the
    two until you type one.
 2. **Transport:** the direction, *reverse* (the exit dials the entry, so the exit opens no port)
-   or *direct* (the entry dials the exit), the transport (`auto`, `tcp`, `ws`, `wss`, `quic`,
-   `kcp`) and the profile (`balanced`, `ultraspeed`, `gaming`). Under **More options**: the
+   or *direct* (the entry dials the exit), the transport ([Smart](transports.md#smart-auto),
+   `tcp`, `ws`, `wss`, `quic`, `kcp`, `paqet`) and the profile (`balanced`, `ultraspeed`, `gaming`). Under **More options**: the
    encryption, mux and its settings, and for `quic` a switch, on by default, to **seal every
    packet** (`obfs`, see [Transports](transports.md#obfs)); both servers need Kariz 1.7 or newer
    for it.
 3. **Address:** the port the accepting side listens on and its address as the other side
-   reaches it. For `ws`/`wss`, the path and the Host header are under **More options**. In *direct* mode you can tick **Use a private network
+   reaches it. A *Smart* tunnel takes up to four: IPv4, IPv6, or the server's address on a private
+   network, in the order you put them ([more than one address](transports.md#more-than-one-address)).
+   For `ws`/`wss`, the path and the Host header are under **More options**. In *direct* mode you can tick **Use a private network
    (GRE or VXLAN)** and the tunnel runs over private addresses the panel hands out
    ([networks.md](networks.md)).
 4. **Ports:** what the entry opens: `443, 8080-8090, 2053=53`, with TCP, UDP or both, and the

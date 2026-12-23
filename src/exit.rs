@@ -25,7 +25,7 @@ use crate::proto::{
 use crate::relay::{relay, relay_stream, Counters};
 #[cfg(feature = "quic")]
 use crate::session::quic::{accept_sessions, QuicSession};
-use crate::session::{maintain, ResetReason, Session, SessionStream};
+use crate::session::{maintain, ResetReason, Session, SessionStream, Via};
 use crate::speedtest::{self, Pipe};
 use crate::stats::Stats;
 #[cfg(feature = "quic")]
@@ -109,12 +109,29 @@ pub async fn run(config: Config) -> Result<()> {
                     "exit: reverse mode with mux, keeping sessions to the entry side"
                 );
                 let dialer = Arc::new(if config.tunnel.transport == TransportKind::Auto {
-                    Dial::auto(&transport, &config.tunnel.token, remote, &tuning)?
+                    let remotes: Vec<&str> = config.remotes().collect();
+                    Dial::auto(&transport, &config.tunnel.token, &remotes, &tuning)?
                 } else {
                     Dial::one(&transport, remote, &tuning)?
                 });
+                let (e, s) = (exit.clone(), sessions.clone());
+                let come_back = dialer.come_back(exit.crypto.clone(), move |over, via| {
+                    let session = MuxSession::over(over, Side::Server, s.clone());
+                    session.set_via(via);
+                    let session = Arc::new(Session::Kmux(session));
+                    e.stats.peer.session_up(&session);
+                    tokio::spawn(run_session(e.clone(), session.clone()));
+                    session
+                });
+                if let Some(come_back) = come_back {
+                    tasks.spawn(async move {
+                        come_back.await;
+                        Ok(())
+                    });
+                }
                 for _ in 0..mux.connections {
                     let (exit, dialer) = (exit.clone(), dialer.clone());
+                    let (moves, watcher) = (dialer.moves(), dialer.clone());
                     let connect = {
                         let (exit, sessions) = (exit.clone(), sessions.clone());
                         move || {
@@ -125,7 +142,7 @@ pub async fn run(config: Config) -> Result<()> {
                                 let (link, via) = dialer.connect(&exit.crypto, wait).await?;
                                 let session = MuxSession::over(link, Side::Server, sessions);
                                 if let Some(via) = via {
-                                    session.set_transport(via);
+                                    session.set_via(via);
                                 }
                                 Ok(Session::Kmux(session))
                             }
@@ -134,9 +151,11 @@ pub async fn run(config: Config) -> Result<()> {
                     let (lifetime, link) = (mux.max_lifetime, exit.stats.peer.clone());
                     tasks.spawn(async move {
                         let on_session = move |s| {
+                            watcher.watch(&s);
                             tokio::spawn(run_session(exit.clone(), s));
                         };
-                        maintain("the entry side", link, connect, lifetime, on_session).await;
+                        maintain("the entry side", link, connect, lifetime, moves, on_session)
+                            .await;
                         Ok(())
                     });
                 }
@@ -239,7 +258,7 @@ async fn run_quic(
                     let on_session = move |s| {
                         tokio::spawn(run_session(exit.clone(), s));
                     };
-                    maintain("the entry side", link, connect, lifetime, on_session).await;
+                    maintain("the entry side", link, connect, lifetime, None, on_session).await;
                     Ok(())
                 });
             }
@@ -350,7 +369,7 @@ async fn accept_direct(
                 info!(%peer, "mux session from the entry side established");
                 let session = MuxSession::over(link, Side::Server, config);
                 if !via.is_empty() {
-                    session.set_transport(via);
+                    session.set_via(Via::accepted(via));
                 }
                 let session = Arc::new(Session::Kmux(session));
                 exit.stats.peer.session_up(&session);

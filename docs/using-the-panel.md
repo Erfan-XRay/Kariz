@@ -39,7 +39,7 @@ Open **Tunnels**, then **New tunnel**. The wizard asks five short things and exp
 |---|---|
 | **Servers** | the *entry* (where your users connect) and the *exit* (which reaches the real services); the name is made from the two, change it if you like |
 | **Transport** | the direction, *reverse* (the exit dials the entry; the exit opens no port) or *direct*; the transport; the profile |
-| **Address** | the port the accepting side listens on, and the address the other side reaches it at |
+| **Address** | the port the accepting side listens on, and the address the other side reaches it at. A *Smart* tunnel takes up to four, in the order you prefer: IPv4, IPv6, a private network ([how it moves between them](transports.md#more-than-one-address)) |
 | **Ports** | what the entry opens for your users: `443, 8080-8090, 2053=53`, TCP, UDP or both |
 | **Build** | a review, then the panel builds both sides and shows every step |
 
