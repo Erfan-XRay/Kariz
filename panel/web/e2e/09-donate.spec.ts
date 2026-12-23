@@ -91,6 +91,8 @@ test("the menu keeps its shape on small screens, and a phone has it under More",
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".goal-card")).toBeHidden();
   await page.locator(".rail-more").click();
-  await page.locator(".more-row", { hasText: "حمایت از کاریز" }).click();
+  const row = page.locator(".more-row", { hasText: "حمایت از کاریز" });
+  await expect(row).toContainText("هدف کامل شد");
+  await row.click();
   await expect(page.getByRole("dialog")).toContainText("مبلغ (دلار)");
 });

@@ -39,6 +39,7 @@ export function Shell({
   flow,
   goal,
   onDonate,
+  goalSums,
   children,
 }: {
   route: Route;
@@ -61,6 +62,8 @@ export function Shell({
   goal?: ReactNode;
   /** Opens the donation dialog; missing when there is nowhere to give. */
   onDonate?: () => void;
+  /** How far the goal is, beside its row in the phone's More sheet. */
+  goalSums?: ReactNode;
   children: ReactNode;
 }) {
   const { t, lang, setLang, theme, setTheme, low, setLow, toasts, dismiss, num } = useApp();
@@ -262,6 +265,7 @@ export function Shell({
               >
                 <Icon name="drop" size={22} />
                 {t("don.title")}
+                {goalSums && <span className="val">{goalSums}</span>}
               </button>
             )}
           </div>

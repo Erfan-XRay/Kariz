@@ -9,7 +9,7 @@ import { PAGES, Shell } from "./Shell";
 import type { Live, PageId } from "./Shell";
 import { TunnelsPage } from "./Tunnels";
 import { ServersDialog, UpdateDialog, UpdatePill, UpdatesSection, useUpdate } from "./Update";
-import { DonateDialog, DonateSection, GoalCard, useDonate, useGoalAfterUpdate } from "./Donate";
+import { DonateDialog, DonateSection, GoalCard, GoalSums, useDonate, useGoalAfterUpdate } from "./Donate";
 import { pairTunnels, withMeta } from "./derive";
 import { useApp } from "./store";
 import { QanatLoader } from "./ui";
@@ -237,6 +237,7 @@ export function App() {
           flow={loaded ? tunnels.reduce((n, x) => n + (x.state === "up" ? x.rate : 0), 0) : null}
           goal={goal && <GoalCard key={goal.version} goal={goal} onOpen={openDonate} />}
           onDonate={donateUrl ? openDonate : undefined}
+          goalSums={goal && <GoalSums goal={goal} />}
           onLogout={() => {
             void api.logout().finally(signOut);
           }}

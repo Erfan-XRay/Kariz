@@ -12,6 +12,9 @@ const ISSUES = "https://github.com/Erfan-XRay/Kariz/issues";
 const HIDDEN = "kariz.goalHidden";
 const VERSION = "kariz.version";
 
+/** A version like 3.0.0-beta.2 keeps its order inside a Persian sentence. */
+const ltr = (s: string) => `⁦${s}⁩`;
+
 type Kind = "feature" | "bug" | "other";
 
 function stored(key: string): string | null {
@@ -59,7 +62,7 @@ export function useGoalAfterUpdate(current: string | undefined, goal: Goal | nul
     const before = stored(VERSION);
     if (before === current) return;
     // Without a goal nothing is said, now or later.
-    if (before && goal && stored(HIDDEN) !== goal.version) toast(t("don.after", { v: current, next: goal.version }));
+    if (before && goal && stored(HIDDEN) !== goal.version) toast(t("don.after", { v: ltr(current), next: goal.version }));
     if (!before || goal !== undefined) store(VERSION, current);
   }, [current, goal]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -70,9 +73,19 @@ function useUsd() {
   return (n: number) => `$${num(n, Number.isInteger(n) ? 0 : 2)}`;
 }
 
-function Channel({ goal }: { goal: Goal }) {
+/** How much of the goal is there, in words. */
+export function GoalSums({ goal }: { goal: Goal }) {
   const { t } = useApp();
   const usd = useUsd();
+  if (goal.raised >= goal.goal) return <>{t("don.full")}</>;
+  return (
+    <>
+      <bdi>{usd(goal.raised)}</bdi> {t("don.of")} <bdi>{usd(goal.goal)}</bdi>
+    </>
+  );
+}
+
+function Channel({ goal }: { goal: Goal }) {
   const pct = Math.min(100, (goal.raised / goal.goal) * 100);
   return (
     <span className="goal">
@@ -80,13 +93,7 @@ function Channel({ goal }: { goal: Goal }) {
         <i style={{ width: `${pct}%` }} />
       </span>
       <span className="goal-sums">
-        {pct >= 100 ? (
-          t("don.full")
-        ) : (
-          <>
-            <bdi>{usd(goal.raised)}</bdi> {t("don.of")} <bdi>{usd(goal.goal)}</bdi>
-          </>
-        )}
+        <GoalSums goal={goal} />
       </span>
     </span>
   );
@@ -256,7 +263,7 @@ export function DonateDialog({ url, goal, version, onClose }: { url: string; goa
             </div>
           </div>
         </More>
-        <p className="muted small">{t("don.sent", { v: version })}</p>
+        <p className="muted small">{t("don.sent", { v: ltr(version) })}</p>
       </form>
     </Dialog>
   );
