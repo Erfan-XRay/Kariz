@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Route } from "./App";
 import { rateParts } from "./derive";
+import { Desert } from "./Desert";
 import { useApp } from "./store";
 import { CHANNEL_HANDLE, CHANNEL_URL, ChannelLink, Copyright, Dialog, Icon, useFocusTrap, useMark } from "./ui";
 import logo from "./logo.svg";
@@ -142,6 +143,7 @@ export function Shell({
 
   return (
     <section id="app" className={`screen is-on ${rising ? "is-rising" : ""}`} aria-label={t("a11y.panel")}>
+      <Desert mood={page === "map" ? "quiet" : page === "logs" ? "soft" : "full"} />
       <nav className="rail" aria-label={t("a11y.nav")}>
         <div className="brand">
           <img src={logo} alt="Kariz" />

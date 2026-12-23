@@ -44,8 +44,8 @@
 .dash-side { display: grid; gap: var(--sp-5); min-width: 0; }
 
 /* what needs a hand, before everything else */
-.att-top { display: grid; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5) var(--sp-5); border-radius: var(--r-4); background: var(--warn-soft); }
-.att-top.danger { background: var(--danger-soft); }
+.att-top { display: grid; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5) var(--sp-5); border-radius: var(--r-4); background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--bg); }
+.att-top.danger { background: linear-gradient(var(--danger-soft), var(--danger-soft)), var(--bg); }
 .att-top h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .att-top h2 > svg { color: var(--warn); }
 .att-top.danger h2 > svg { color: var(--danger); }

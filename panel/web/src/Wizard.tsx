@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api, isPrivatePath } from "./api";
 import type { CheckReply, ForwardSpec, PairRequest, ServerInfo } from "./api";
+import { Desert } from "./Desert";
 import { useApp } from "./store";
 import { Dialog, Icon, Seg, useFocusTrap } from "./ui";
 import { Checklist, opError, useOp } from "./ops";
@@ -433,6 +434,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
         void go(step + 1);
       }}
     >
+      <Desert mood="soft" />
       <div className="wz-top">
         <h2>{t("wz.titleNew")}</h2>
         <ol className="steps" aria-label={t("wz.steps")}>

@@ -84,7 +84,6 @@
 @keyframes light-out { from { opacity: 1; } }
 
 /* ---- light in the room ---- */
-#app { background: radial-gradient(1100px 520px at 62% -160px, color-mix(in srgb, var(--glow) 100%, transparent), transparent 70%), var(--bg); }
 :root, [data-theme="night"] { --glow: rgb(86 134 214 / 0.17); --lift: rgb(255 255 255 / 0.05); --ray: #ffd999; }
 [data-theme="dawn"] { --glow: rgb(255 214 150 / 0.55); --lift: rgb(255 255 255 / 0.9); --ray: #ffcf78; }
 .card { box-shadow: inset 0 1px 0 var(--lift), var(--card-shadow); }
@@ -153,3 +152,68 @@
   .skeleton i::after, #app.is-rising::after { display: none; }
   .qdig .ray { opacity: 0.6; }
 }
+
+/* ---- the land over the qanat, behind every page (Desert.tsx) ----
+   Teal stays out of it: in the panel that colour is live traffic. The hills stay close to --bg,
+   so that the text which stands on them keeps its contrast. */
+:root, [data-theme="night"] {
+  --ds-sky: linear-gradient(#0b1322, #10151e 46%, #171820 78%, #1f1b1e);
+  --ds-glow: var(--glow);
+  --ds-dusk: rgb(240 170 92 / 0.13);
+  --ds-far: #1b2230;
+  --ds-mid: #191b24;
+  --ds-haze: #231f22;
+  --ds-ground: #1a1719;
+  --ds-ground-near: #110f12;
+  --ds-near: #0d0d11;
+  --ds-rim: rgb(240 179 76 / 0.5);
+  --ds-heap: #221c1b;
+  --ds-lit: rgb(214 158 104 / 0.2);
+  --ds-mouth: #08080b;
+  --ds-lip: rgb(240 179 76 / 0.42);
+  --ds-shade: rgb(0 0 0 / 0.2);
+  --ds-mist: rgb(150 170 205 / 0.05);
+}
+[data-theme="dawn"] {
+  --ds-sky: linear-gradient(#e2ebf5, #eff3f7 44%, #f8efe6 76%, #fbe6d2);
+  --ds-glow: rgb(255 240 218 / 0.75);
+  --ds-dusk: rgb(255 186 112 / 0.34);
+  --ds-far: #dbe0e8;
+  --ds-mid: #e6dcd6;
+  --ds-haze: #f8ecdf;
+  --ds-ground: #f5e8da;
+  --ds-ground-near: #f1e1d0;
+  --ds-near: #eedcc9;
+  --ds-rim: rgb(255 255 255 / 0.9);
+  --ds-heap: #e2c8ad;
+  --ds-lit: rgb(255 246 232 / 0.75);
+  --ds-mouth: #a98566;
+  --ds-lip: rgb(255 250 240 / 0.9);
+  --ds-shade: rgb(150 104 66 / 0.14);
+  --ds-mist: rgb(255 255 255 / 0.5);
+}
+.desert { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--ds-sky); pointer-events: none; contain: strict; }
+.desert > * { position: absolute; inset-inline: 0; }
+.ds-stars { inset: 0 0 auto; height: 62%; fill: #e9f0ff; }
+[data-theme="dawn"] .ds-stars { display: none; }
+.ds-stars .blinks { animation: ds-blink 7s ease-in-out infinite; }
+@keyframes ds-blink { 50% { opacity: 0.12; } }
+.ds-dusk { inset: 0; background: radial-gradient(1100px 520px at 62% -160px, var(--ds-glow), transparent 70%), radial-gradient(75% 300px at 66% calc(100% - 150px), var(--ds-dusk), transparent 72%); }
+.ds-land { bottom: 0; width: 100%; height: clamp(230px, 38vh, 380px); }
+.ds-rim { fill: none; stroke-width: 1.4; }
+.ds-near { fill: var(--ds-near); }
+.ds-heap { fill: var(--ds-heap); }
+.ds-lit { fill: var(--ds-lit); }
+.ds-mouth { fill: var(--ds-mouth); }
+.ds-lip { fill: none; stroke: var(--ds-lip); stroke-width: 1.6; }
+.ds-shade { fill: var(--ds-shade); }
+.ds-mist { bottom: 120px; inset-inline: -30%; height: 150px; background: radial-gradient(40% 50% at 32% 50%, var(--ds-mist), transparent), radial-gradient(34% 40% at 72% 60%, var(--ds-mist), transparent); animation: ds-drift 90s ease-in-out infinite alternate; }
+@keyframes ds-drift { from { transform: translateX(-8%); } to { transform: translateX(8%); } }
+.ds-land, .ds-mist { transition: opacity var(--dur-long) var(--ease-out); }
+.desert.is-soft :is(.ds-land, .ds-mist) { opacity: 0.45; }
+.desert.is-soft .ds-stars { opacity: 0.5; }
+.desert.is-quiet :is(.ds-land, .ds-mist) { opacity: 0; }
+.is-low .desert * { animation: none; }
+/* the page's last line may stand on a well */
+.app-foot > * { width: fit-content; margin-inline: auto; padding: 2px 12px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 78%, transparent); }
+@media (max-width: 767px) { .ds-stars circle:nth-child(2n) { display: none; } }

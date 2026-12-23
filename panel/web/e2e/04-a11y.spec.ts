@@ -154,5 +154,7 @@ test("with the browser asking for less motion, the page does not animate", async
   // the low-power mode is on by itself (the command palette marks it)
   await page.keyboard.press("Control+k");
   await expect(page.locator("#pal-list li", { hasText: "Low-power mode" })).toContainText("✓");
+  // the landscape behind the pages stands still too
+  expect(await page.evaluate(() => document.querySelector(".desert")!.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation).length)).toBe(0);
   await context.close();
 });
