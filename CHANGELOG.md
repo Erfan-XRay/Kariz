@@ -1,12 +1,39 @@
 # Changelog
 
-## Unreleased
+## 3.0.0 - 2026-12-23
 
+The stable release after 2.9.1, with everything of
+[3.0.0-beta.1](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#300-beta1---2026-12-23) and
+[3.0.0-beta.2](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#300-beta2---2026-12-23), and a donation goal. The panel is
+designed again from the sign-in page on, for desktop and phone, and a Smart tunnel moves between
+several addresses. Nothing changes on the wire or in the config files, so servers on 2.9.x keep
+working with it and your tunnels need no change. As for every major version, the panel asks you to
+confirm the update.
+
+- **A new panel, from the sign-in page on.** You sign in from inside a kariz, with light falling down
+  the wells onto running water, and work in calmer pages with new Night and Dawn colours. Loading,
+  lists and the Map have life in them, and the low-power switch stops all of it.
+- **The tunnel wizard has four steps** (Servers, Ports, Connection, Build). What can be filled in is
+  filled in, each transport says what it is good for, and a drawing shows the tunnel as it takes shape.
+- **Adding a server is a name and one command**, with the other ways to join a click away.
+- **The Map says how things are in one sentence**, with what needs a hand above it.
+- **Made for the phone too.** The pages are in a bar at the bottom, dialogs come up from the bottom, and
+  on the home screen the panel has its icon and opens like an app
+  ([Using the panel](https://github.com/Erfan-XRay/Kariz/blob/main/docs/using-the-panel.md#handy-things)).
+- **The `auto` transport is now *Smart* in the panel, and can have several addresses in your order**: the
+  server's IPv6, its IPv4, its address on a private network. When one stops the tunnel goes on over the
+  next, and comes back when the better one holds again. In the config file it is still
+  `transport = "auto"`, with `tunnel.fallback_remotes`
+  ([More than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
+- **Smart leaves a bad way sooner.** A transport that connects and drops every time is put aside, and one
+  that does not answer in two seconds no longer holds the next one up. Telegram tells you about a move.
 - **A donation goal for the next release, in the menu.** A small card says how much was given for it;
   "Support" takes any amount from $1 up to the payment gateway, with a message if you like (a feature you
   want, a bug, a word). The × hides it until the next goal, and Settings > Updates keeps the way in. The
   panel only reads the goal from GitHub, and not at all with the daily look for updates off; the form
   goes from your own browser, not from the server.
+- **A new logo and a new [site](https://erfan-xray.github.io/Kariz/)**, with a
+  [live demo](https://erfan-xray.github.io/Kariz/try/) that is the panel itself.
 
 ## 3.0.0-beta.2 - 2026-12-23
 
