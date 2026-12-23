@@ -49,7 +49,7 @@ body { margin: 0; }
 
 .b-say {
   position: absolute; inset: auto 0 max(6vh, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 14px; padding: 0 24px;
-  color: var(--say); font: 500 16px/1.7 "Space Grotesk", "Estedad", system-ui, "Segoe UI", Tahoma, sans-serif; text-align: center;
+  color: var(--say); font: 500 16px/1.7 "Space Grotesk", "Dastkhat", system-ui, "Segoe UI", Tahoma, sans-serif; text-align: center;
 }
 .b-say p, .b-no { max-width: 34em; margin: 0; text-wrap: balance; }
 .b-say button { min-height: 44px; padding: 0 24px; border: 0; border-radius: 10px; background: #f0b34c; color: #211502; font: inherit; font-weight: 600; cursor: pointer; }
