@@ -176,7 +176,7 @@ KCP part; `[tunnel.ws]` and `[tunnel.tls]` are not used.
 
 ### More than one address
 
-From 2.10 the dialing side can have up to four addresses of the other server, in the order you
+From 3.0 the dialing side can have up to four addresses of the other server, in the order you
 prefer them: its IPv6 and its IPv4, or its address on a [private network](networks.md) between the
 two. When IPv6 stops, the tunnel goes on over IPv4, and the other way round.
 
@@ -189,7 +189,7 @@ fallback_remotes = ["203.0.113.5:3080", "10.77.0.2:3080"]
 
 Every transport is tried on the first address, then on the second, and so on. The listening side
 must listen on every address: `0.0.0.0:3080`, or `[::]:3080` when one of them is IPv6 (that takes
-IPv4 too). Only the dialing side needs 2.10.
+IPv4 too). Only the dialing side needs 3.0.
 
 A GRE or VXLAN link runs over the servers' own IPv4 or IPv6 addresses and stops when those do, so
 a link over IPv4 is no way out of a broken IPv4: keep an address of the other kind in the list.

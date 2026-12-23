@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 3.0.0-beta.1 - 2026-12-23
+
+A beta of 3.0.0: the panel is designed again from the sign-in page on, for desktop and phone, and a
+Smart tunnel moves between several addresses. It is a major version for the new panel; nothing
+changes on the wire or in the config files, so servers on 2.9.x keep working with it and your
+tunnels need no change. The panel offers betas on the beta channel only and, as for every major
+version, asks you to confirm.
 
 - **A new look for the whole panel, from the sign-in page on.** The same qanat, drawn calmer: signing
   in looks down a well, and inside you work in its cross-section. Night and Dawn both have new colours,
