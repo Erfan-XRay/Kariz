@@ -448,7 +448,7 @@ impl PairRequest {
 }
 
 /// The first release whose `auto` takes more than one address to dial.
-const PATHS_SINCE: &str = "2.10.0-beta.1";
+const PATHS_SINCE: &str = "3.0.0-beta.1";
 
 /// The first release with the native Paqet transport: raw TCP, its own encrypted KCP wire
 /// and `[tunnel.kcp]` tuning on both sides.
@@ -1877,7 +1877,7 @@ mod tests {
         assert_eq!(exit.fallback_remotes, v4);
         // Only the side that dials must be new.
         assert!(r.require_version("a", "2.9.1").is_ok());
-        assert!(r.require_version("b", "2.10.0-beta.1").is_ok());
+        assert!(r.require_version("b", "3.0.0-beta.1").is_ok());
         assert_eq!(
             r.require_version("b", "2.9.1").unwrap_err().to_string(),
             "old_agent_paths:b:2.9.1"

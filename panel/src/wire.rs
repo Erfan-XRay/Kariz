@@ -339,7 +339,7 @@ pub struct Spec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<String>,
     /// The dialing side of an `auto` tunnel: other addresses of the same server, in the order
-    /// they are tried when `remote` does not work. Only an agent of 2.10.0-beta.1 or newer
+    /// they are tried when `remote` does not work. Only an agent of 3.0.0-beta.1 or newer
     /// reads them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallback_remotes: Vec<String>,
