@@ -12,7 +12,7 @@ GOALS = '[{"version":"3.1","usd":30}]'
 binding = "DB"
 database_name = "kariz-donate"
 # `npx wrangler d1 create kariz-donate` prints it.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f9701bc5-ea19-41be-b929-358d8c778f47"
 
 # Ten tries to pay a minute from one address.
 [[ratelimits]]

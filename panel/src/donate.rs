@@ -15,7 +15,7 @@ use crate::update::Version;
 
 /// The Worker's address, without a slash at the end. Empty: the panel shows nothing about
 /// donations. `.github/workflows/goal.yml` reads this line too.
-pub const DONATE_URL: &str = "";
+pub const DONATE_URL: &str = "https://kariz-donate.erfanxrayz.workers.dev";
 
 const GOAL_URL: &str = "https://raw.githubusercontent.com/Erfan-XRay/Kariz/live-data/goal.json";
 const FRESH: i64 = 6 * 3600;
