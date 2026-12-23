@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, setCsrf } from "./api";
 import type { ServerInfo, SessionInfo } from "./api";
 import { Login, loginError, tokenIn } from "./Login";
-import { MapPage, ServersPage, SettingsPage } from "./pages";
+import { MapPage, ServersPage, SETTINGS, SettingsPage } from "./pages";
 import { LogsPage } from "./Logs";
 import { NetworksPage } from "./Networks";
 import { PAGES, Shell } from "./Shell";
@@ -11,6 +11,7 @@ import { TunnelsPage } from "./Tunnels";
 import { ServersDialog, UpdateDialog, UpdatePill, UpdatesSection, useUpdate } from "./Update";
 import { pairTunnels, withMeta } from "./derive";
 import { useApp } from "./store";
+import logo from "./logo.svg";
 
 type Screen = "boot" | "login" | "app";
 
@@ -23,13 +24,16 @@ export interface Route {
   page: PageId;
   /** A tunnel's own page, under Tunnels. */
   tunnel?: string;
+  /** A part of the settings. */
+  section?: string;
 }
 
 /** `#/tunnels/main` as a route; anything else is the map. */
 function readRoute(): Route {
-  const [, page, tunnel] = location.hash.split("/");
+  const [, page, sub] = location.hash.split("/");
+  const name = sub ? decodeURIComponent(sub) : undefined;
   if (!(PAGES as string[]).includes(page)) return { page: "map" };
-  return { page: page as PageId, tunnel: page === "tunnels" && tunnel ? decodeURIComponent(tunnel) : undefined };
+  return { page: page as PageId, tunnel: page === "tunnels" ? name : undefined, section: page === "settings" ? name : undefined };
 }
 
 function Boot({ note }: { note: string }) {
@@ -37,37 +41,9 @@ function Boot({ note }: { note: string }) {
   return (
     <section id="boot" className="screen is-on" aria-label={t("a11y.loading")} aria-busy="true">
       <div className="boot-inner">
-        <svg className="boot-logo" viewBox="0 0 256 256" aria-hidden="true">
-          <defs>
-            <linearGradient id="bw" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#1fb5a8" />
-              <stop offset=".6" stopColor="#34d0c3" />
-              <stop offset="1" stopColor="#7ef0e4" />
-            </linearGradient>
-          </defs>
-          <rect className="draw" pathLength={1} x="4" y="4" width="248" height="248" rx="54" stroke="var(--line-strong)" strokeWidth="2" />
-          <path className="draw d2" pathLength={1} d="M0 96 H256" stroke="#e9c46a" strokeWidth="4" />
-          <g stroke="#e9c46a" strokeLinecap="round" strokeWidth="5" opacity=".6">
-            <path className="draw d3" pathLength={1} d="M58 96 V146" />
-            <path className="draw d3" pathLength={1} d="M104 96 V154" />
-            <path className="draw d4" pathLength={1} d="M150 96 V162" />
-          </g>
-          <g className="fillin" fill="#e9c46a">
-            <path d="M46 96 a12 9 0 0 1 24 0 Z" />
-            <path d="M92 96 a12 9 0 0 1 24 0 Z" />
-            <path d="M138 96 a12 9 0 0 1 24 0 Z" />
-            <circle cx="44" cy="44" r="2" opacity=".8" />
-            <circle cx="198" cy="34" r="1.6" opacity=".6" />
-            <circle cx="150" cy="58" r="1.2" opacity=".5" />
-          </g>
-          <path className="fillin" d="M26 142 L186 172" stroke="#06121f" strokeWidth="26" strokeLinecap="round" />
-          <path className="water" pathLength={1} d="M26 142 L186 172" stroke="url(#bw)" strokeWidth="16" strokeLinecap="round" fill="none" />
-          <path className="arrow" d="M190 154 L226 176 L190 198 Z" fill="#7ef0e4" stroke="#7ef0e4" strokeWidth="6" strokeLinejoin="round" />
-        </svg>
-        <div className="boot-word">
-          Kariz<small>{t("boot.sub")}</small>
-        </div>
-        <p className="boot-note" aria-live="polite">
+        <img className="boot-logo" src={logo} alt="" />
+        <div className="boot-line" aria-hidden="true" />
+        <p className="boot-note" role="status">
           {note}
         </p>
       </div>
@@ -76,7 +52,7 @@ function Boot({ note }: { note: string }) {
 }
 
 export function App() {
-  const { t, num, low, toast } = useApp();
+  const { t, num, toast } = useApp();
   const [screen, setScreen] = useState<Screen>("boot");
   const [bootNote, setBootNote] = useState("");
   const [info, setInfo] = useState<SessionInfo | null>(null);
@@ -92,12 +68,11 @@ export function App() {
   const update = useUpdate(screen === "app");
   const [rising, setRising] = useState(false);
   const [loginKey, setLoginKey] = useState(0);
-  const lowRef = useRef(low);
-  lowRef.current = low;
 
   // The address follows the page, so Back works and a reload keeps it.
   const navigate = useCallback((to: Route, replace = false) => {
-    const hash = `#/${to.page}${to.tunnel ? `/${encodeURIComponent(to.tunnel)}` : ""}`;
+    const sub = to.tunnel ?? to.section;
+    const hash = `#/${to.page}${sub ? `/${encodeURIComponent(sub)}` : ""}`;
     if (location.hash !== hash) history[replace ? "replaceState" : "pushState"](null, "", hash);
     setRoute(to);
   }, []);
@@ -114,12 +89,12 @@ export function App() {
     setScreen("app");
   }, []);
 
-  // The logo draws itself while the session is looked up. A link in the address signs in
+  // The logo shows only if the session takes a moment to look up. A link in the address signs in
   // right here, without showing the sign-in form at all; only if it fails does the form come,
   // with the reason.
   useEffect(() => {
     let cancelled = false;
-    const wait = new Promise((r) => setTimeout(r, lowRef.current ? 350 : 1500));
+    const wait = new Promise((r) => setTimeout(r, 120));
     void (async () => {
       const s = await api.session().catch(() => ({ authenticated: false, has_password: false }) as SessionInfo);
       if (cancelled) return;
@@ -138,7 +113,7 @@ export function App() {
           }
           void api.session().then(setInfo).catch(() => {});
           enter(csrf);
-          setTimeout(() => toast(t("welcome"), "ok"), 900);
+          setTimeout(() => toast(t("welcome"), "ok"), 500);
         } catch (e) {
           await wait;
           if (cancelled) return;
@@ -199,10 +174,16 @@ export function App() {
     };
   }, [screen, signOut, reload]);
 
-  const tunnelTitles = useMemo(() => pairTunnels(servers).map((x) => [x.name, x.title] as const), [servers]);
+  const tunnels = useMemo(() => pairTunnels(servers), [servers]);
+  const tunnelTitles = useMemo(() => tunnels.map((x) => [x.name, x.title] as const), [tunnels]);
+  // What needs a look, as a number on its page's name in the menu.
+  const attention = { servers: servers.filter((s) => !s.online).length, tunnels: tunnels.filter((x) => x.state === "down").length };
   const tunnelCount = tunnelTitles.length;
   const items = useMemo(
-    () => tunnelTitles.map(([name, title]) => ({ label: t("pal.openTunnel", { name: title }), icon: "tunnels", run: () => navigate({ page: "tunnels", tunnel: name }) })),
+    () => [
+      ...tunnelTitles.map(([name, title]) => ({ label: t("pal.openTunnel", { name: title }), icon: "tunnels", run: () => navigate({ page: "tunnels", tunnel: name }) })),
+      ...SETTINGS.map(([section, label, icon]) => ({ label: `${t("page.settings")}: ${t(label)}`, icon, run: () => navigate({ page: "settings", section }) })),
+    ],
     [tunnelTitles.join(), t, navigate], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tunnelTitle = tunnelTitles.find(([name]) => name === route.tunnel)?.[1];
@@ -243,6 +224,7 @@ export function App() {
           rising={rising}
           live={live}
           items={items}
+          attention={attention}
           onLogout={() => {
             void api.logout().finally(signOut);
           }}
@@ -263,6 +245,8 @@ export function App() {
           {route.page === "logs" && <LogsPage servers={servers} />}
           {route.page === "settings" && (
             <SettingsPage
+              section={route.section}
+              onSection={(section) => navigate({ page: "settings", section })}
               hasPassword={info?.has_password ?? false}
               onPasswordSet={() => setInfo((i) => (i ? { ...i, has_password: true } : i))}
               updates={<UpdatesSection status={update.status} reload={update.reload} />}

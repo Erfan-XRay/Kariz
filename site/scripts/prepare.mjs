@@ -1,5 +1,5 @@
 // Copies what the site shares with the rest of the repository into places Astro can serve:
-// the panel's tokens and fonts, and the interactive prototype (the live demo). Nothing here
+// the design tokens, the panel's fonts, and the interactive prototype (the live demo). Nothing here
 // is committed; the repository has one copy of each.
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +14,7 @@ const cp = (a, b) => fs.cpSync(a, b, { recursive: true });
 const panel = path.join(site, "src/styles/panel");
 rm(panel);
 fs.mkdirSync(panel, { recursive: true });
-cp(path.join(repo, "panel/web/src/tokens.css"), path.join(panel, "tokens.css"));
+cp(path.join(repo, "design/tokens.css"), path.join(panel, "tokens.css"));
 cp(path.join(repo, "panel/web/src/fonts"), path.join(panel, "fonts"));
 
 // The panel's drawing helpers, which the hero scene shares with the panel's own scenes.
@@ -27,7 +27,7 @@ cp(path.join(repo, "panel/web/src/draw.ts"), path.join(scripts, "draw.ts"));
 const demo = path.join(site, "public/demo");
 rm(demo);
 cp(path.join(repo, "design/prototype"), demo);
-cp(path.join(repo, "panel/web/src/tokens.css"), path.join(demo, "tokens.css"));
+cp(path.join(repo, "design/tokens.css"), path.join(demo, "tokens.css"));
 cp(path.join(repo, "panel/web/src/fonts"), path.join(demo, "fonts"));
 cp(path.join(repo, "assets/logo.svg"), path.join(demo, "logo.svg"));
 const index = path.join(demo, "index.html");

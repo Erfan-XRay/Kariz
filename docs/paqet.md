@@ -13,7 +13,7 @@ the raw socket and adds the host firewall rules Paqet needs (see
 
 ## In the panel
 
-Pick **paqet** on the transport step of the tunnel wizard, or on a tunnel's edit page.
+Pick **paqet** on the *Connection* step of the tunnel wizard, or on a tunnel's edit page.
 The rest works as for the other transports:
 
 - **Address.** The listening server listens on every IPv4 address of its own, like the
@@ -51,7 +51,7 @@ Paqet uses the same settings as `kcp`:
   connections. `[tunnel.mux]` sets the number of connections, keepalive and windows. It can
   be turned off.
 - **KCP tuning** (`[tunnel.kcp]`): timing mode, windows, MTU, FEC and datagrams. In the
-  panel it is under **KCP settings** on the transport step, and it applies to Paqet only.
+  panel it is under **More options, KCP settings** on the *Connection* step, and it applies to Paqet only.
 - **`[tuning]`**: socket buffer and DSCP mark, as for the other transports.
 
 ## Example reverse tunnel

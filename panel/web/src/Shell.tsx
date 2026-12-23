@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Route } from "./App";
 import { useApp } from "./store";
-import { CHANNEL_URL, ChannelLink, Copyright, Icon, useFocusTrap } from "./ui";
+import { CHANNEL_HANDLE, CHANNEL_URL, ChannelLink, Copyright, Dialog, Icon, useFocusTrap, useMark } from "./ui";
 import logo from "./logo.svg";
 
 export type PageId = "map" | "servers" | "tunnels" | "networks" | "logs" | "settings";
 export const PAGES: PageId[] = ["map", "servers", "tunnels", "networks", "logs", "settings"];
+
+/** On a phone these are under "More": the bar at the bottom keeps the four daily ones. */
+const TUCKED: PageId[] = ["logs", "settings"];
 
 /** Whether the panel answers: `at` is when it last did. */
 export interface Live {
@@ -31,6 +34,7 @@ export function Shell({
   onLogout,
   notice,
   items = [],
+  attention = {},
   children,
 }: {
   route: Route;
@@ -45,10 +49,14 @@ export function Shell({
   notice?: ReactNode;
   /** More commands for the palette (the tunnels, the servers). */
   items?: Command[];
+  /** How many things on a page need a look (offline servers, broken tunnels). */
+  attention?: Partial<Record<PageId, number>>;
   children: ReactNode;
 }) {
   const { t, lang, setLang, theme, setTheme, low, setLow, toasts, dismiss, num } = useApp();
   const [palette, setPalette] = useState(false);
+  const [more, setMore] = useState(false);
+  const rail = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(Date.now());
   const main = useRef<HTMLElement>(null);
   const page = route.page;
@@ -86,10 +94,10 @@ export function Shell({
     () => [
       ...PAGES.map((p) => ({ label: `${t("pal.goto")} ${t(`page.${p}`)}`, icon: p, run: () => navigate({ page: p }) })),
       ...items,
-      { label: t("pal.link"), icon: "key", run: () => navigate({ page: "settings" }) },
+      { label: t("pal.link"), icon: "key", run: () => navigate({ page: "settings", section: "sec" }) },
       { label: t("pal.channel"), icon: "telegram", run: () => window.open(CHANNEL_URL, "_blank", "noopener,noreferrer") },
       { label: t("pal.theme"), icon: theme === "night" ? "sun" : "moon", run: () => setTheme(theme === "night" ? "dawn" : "night") },
-      { label: t("pal.lang"), icon: "palette", run: () => setLang(lang === "fa" ? "en" : "fa") },
+      { label: t("pal.lang"), icon: "language", run: () => setLang(lang === "fa" ? "en" : "fa") },
       { label: t("pal.low"), icon: "leaf", hint: low ? "✓" : "", run: () => setLow(!low, true) },
       { label: t("pal.logout"), icon: "exit", run: onLogout },
     ],
@@ -99,12 +107,24 @@ export function Shell({
   const secs = live.at ? Math.max(0, Math.round((now - live.at) / 1000)) : 0;
   const lost = live.state === "lost";
 
-  const item = (p: PageId, extra = "") => (
-    <button key={p} className={`rail-item ${extra}`} type="button" aria-current={page === p ? "page" : undefined} onClick={() => go(p)}>
-      <Icon name={p} size={22} />
-      <span>{t(`nav.${p}`)}</span>
-    </button>
-  );
+  const mark = useMark(rail, '.rail-item[aria-current="page"], .rail-more.is-on', `${page}${lang}`);
+  const item = (p: PageId) => {
+    const n = attention[p] ?? 0;
+    return (
+      <button key={p} className={`rail-item ${TUCKED.includes(p) ? "is-tucked" : ""}`} type="button" aria-current={page === p ? "page" : undefined} onClick={() => go(p)}>
+        <Icon name={p} size={22} />
+        <span>{t(`nav.${p}`)}</span>
+        {n > 0 && (
+          <span className="rail-count" title={t("nav.attention", { n: num(n) })}>
+            <span aria-hidden="true">{num(n)}</span>
+            <span className="sr-only">{t("nav.attention", { n: num(n) })}</span>
+          </span>
+        )}
+      </button>
+    );
+  };
+  const nextTheme = theme === "night" ? "dawn" : "night";
+  const nextLang = lang === "fa" ? "en" : "fa";
 
   return (
     <section id="app" className={`screen is-on ${rising ? "is-rising" : ""}`} aria-label={t("a11y.panel")}>
@@ -115,13 +135,20 @@ export function Shell({
             Kariz<small>{t("boot.sub")}</small>
           </span>
         </div>
-        <div className="rail-group">{PAGES.filter((p) => p !== "settings").map((p) => item(p))}</div>
-        <div className="rail-spacer" />
-        {item("settings")}
-        <button className="rail-item rail-extra" type="button" onClick={onLogout}>
-          <Icon name="exit" size={22} />
-          <span>{t("nav.logout")}</span>
-        </button>
+        <div className="rail-group" ref={rail}>
+          {mark && <span className="rail-mark" aria-hidden="true" style={mark} />}
+          {PAGES.filter((p) => p !== "settings").map(item)}
+          <div className="rail-spacer" />
+          {item("settings")}
+          <button className="rail-item rail-extra" type="button" onClick={onLogout}>
+            <Icon name="exit" size={22} />
+            <span>{t("nav.logout")}</span>
+          </button>
+          <button className={`rail-item rail-extra rail-more ${TUCKED.includes(page) ? "is-on" : ""}`} type="button" aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}>
+            <Icon name="menu" size={22} />
+            <span>{t("nav.more")}</span>
+          </button>
+        </div>
       </nav>
 
       <header className="sky">
@@ -151,10 +178,10 @@ export function Shell({
           <kbd>Ctrl K</kbd>
         </button>
         <div className="sky-actions">
-          <button className="square-btn" type="button" onClick={() => setLang(lang === "fa" ? "en" : "fa")} aria-label={lang === "fa" ? "English (change the language)" : "فارسی (تغییر زبان)"} title={lang === "fa" ? "English" : "فارسی"}>
+          <button className="square-btn" type="button" onClick={() => setLang(nextLang)} aria-label={lang === "fa" ? "English (change the language)" : "فارسی (تغییر زبان)"} title={lang === "fa" ? "English" : "فارسی"}>
             {lang === "fa" ? "EN" : "فا"}
           </button>
-          <button className="square-btn" type="button" onClick={() => setTheme(theme === "night" ? "dawn" : "night")} aria-label={t("a11y.theme", { theme: theme === "night" ? t("theme.dawn") : t("theme.night") })} title={t("a11y.theme", { theme: theme === "night" ? t("theme.dawn") : t("theme.night") })}>
+          <button className="square-btn" type="button" onClick={() => setTheme(nextTheme)} aria-label={t("a11y.theme", { theme: t(`theme.${nextTheme}`) })} title={t("a11y.theme", { theme: t(`theme.${nextTheme}`) })}>
             <Icon name={theme === "night" ? "sun" : "moon"} />
           </button>
           <ChannelLink variant="square" />
@@ -174,6 +201,52 @@ export function Shell({
         </footer>
       </main>
 
+      {more && (
+        <Dialog title={t("nav.more")} onClose={() => setMore(false)}>
+          <nav className="more-list" aria-label={t("nav.more")}>
+            {TUCKED.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className="more-row"
+                aria-current={page === p ? "page" : undefined}
+                onClick={() => {
+                  setMore(false);
+                  go(p);
+                }}
+              >
+                <Icon name={p} size={22} />
+                {t(`nav.${p}`)}
+              </button>
+            ))}
+          </nav>
+          <div className="more-list">
+            <button type="button" className="more-row" onClick={() => setTheme(nextTheme)}>
+              <Icon name={theme === "night" ? "moon" : "sun"} size={22} />
+              {t("set.theme")}
+              <span className="val">{t(`theme.${theme}`)}</span>
+            </button>
+            <button type="button" className="more-row" onClick={() => setLang(nextLang)}>
+              <Icon name="language" size={22} />
+              {t("set.lang")}
+              <span className="val">{lang === "fa" ? "فارسی" : "English"}</span>
+            </button>
+            <a className="more-row" href={CHANNEL_URL} target="_blank" rel="noopener noreferrer">
+              <Icon name="telegram" size={22} />
+              {t("chan.name")}
+              <span className="val" dir="ltr">
+                {CHANNEL_HANDLE}
+              </span>
+            </a>
+          </div>
+          <div className="more-list">
+            <button type="button" className="more-row danger" onClick={onLogout}>
+              <Icon name="exit" size={22} />
+              {t("nav.logout")}
+            </button>
+          </div>
+        </Dialog>
+      )}
       {palette && <Palette commands={commands} onClose={() => setPalette(false)} />}
       <div className="toasts" aria-live="polite">
         {toasts.map((x) => (

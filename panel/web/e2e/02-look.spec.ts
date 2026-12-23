@@ -31,11 +31,27 @@ for (const lang of ["en", "fa"] as const) {
     await signIn(page, { lang });
     for (const name of PAGES) {
       await goTo(page, name);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      const overflow = await page.evaluate(() => {
+        const main = document.querySelector(".main")!; // the page itself scrolls in here, so the document alone would not tell
+        return Math.max(document.documentElement.scrollWidth - window.innerWidth, main.scrollWidth - main.clientWidth);
+      });
       expect(overflow, `${name} is wider than the phone by ${overflow}px`).toBeLessThanOrEqual(1);
     }
   });
 }
+
+test("on a phone the settings are a list first, and each part goes back to it", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page);
+  await goTo(page, "settings");
+  await expect(page.locator(".settings-body")).toBeHidden();
+  await page.locator(".settings-nav button", { hasText: "Appearance" }).click();
+  await expect(page.locator("#set-look")).toBeVisible();
+  await expect(page.locator(".settings-nav")).toBeHidden();
+  expect(page.url()).toMatch(/#\/settings\/look$/);
+  await page.locator(".settings-back").click();
+  await expect(page.locator(".settings-nav")).toBeVisible();
+});
 
 test("the command palette opens with Ctrl+K and goes to a page", async ({ page }) => {
   await signIn(page);

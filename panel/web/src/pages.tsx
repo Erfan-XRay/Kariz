@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, kindLabel } from "./api";
 import type { GreJoin, LinkKind, LinkTransport, PanelAddresses, ServerInfo, SessionRow } from "./api";
 import { bytesPerSec, pairTunnels, rateParts } from "./derive";
-import type { TunnelState } from "./derive";
 import type { Route } from "./App";
 import { paletteNow } from "./draw";
 import { startMap } from "./scene-map";
@@ -16,9 +15,10 @@ import { useNetworks } from "./Networks";
 import { NewGreLinkFields, greJoinError, linkIpOk, networkOfKind, panelEnd } from "./GreLink";
 import { AgentPortField, agentPortError, agentPortOf, agentPortOk } from "./AgentPort";
 import { ArrangeServers, arranged } from "./Arrange";
+import { More, noteOf, pairOf } from "./Choice";
 import { hostPort, linkPorts, reverseOk, transportLabel } from "./transport";
 import { ServerUsageDialog, ServerUsageLine, UsageSettingsRows } from "./Usage";
-import { Card, CodeBlock, CopyValue, Dialog, Empty, Icon, Menu, Odo, Seg, Sep, Skeleton, Sparkline, Stat, StatePill, useAgo } from "./ui";
+import { Card, CodeBlock, CopyValue, Dialog, Icon, Menu, Odo, Seg, Sep, Skeleton, Sparkline, StatePill, useAgo } from "./ui";
 
 // ---------------------------------------------------------------- the map
 
@@ -28,6 +28,9 @@ const stateKey = { up: "st.up", down: "st.down", off: "st.off" } as const;
 // of the servers adds one), for the small line under the big number.
 const throughput: number[] = [];
 let lastReading: ServerInfo[] | null = null;
+
+/** "**2** of 3 servers" with its numbers set strong. */
+const rich = (s: string) => s.split("**").map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
 
 export function MapPage({
   servers,
@@ -104,21 +107,14 @@ export function MapPage({
   const hoveredServer = tip?.kind === "server" ? servers.find((s) => s.id === tip.id) : undefined;
   const hoveredTunnel = tip?.kind === "tunnel" ? tunnels.find((x) => x.name === tip.id) : undefined;
   const bandW = band.current?.clientWidth ?? 800;
-  const count = (s: TunnelState) => tunnels.filter((x) => x.state === s).length;
 
   if (!loaded) {
     return (
       <div className="page is-on">
-        <div className="stats">
-          {[0, 1, 2, 3].map((i) => (
-            <div className="card stat-card" key={i}>
-              <Skeleton rows={1} height={64} />
-            </div>
-          ))}
-        </div>
         <div className="card">
-          <Skeleton rows={1} height={380} />
+          <Skeleton rows={1} height={440} />
         </div>
+        <Skeleton rows={2} height={120} />
       </div>
     );
   }
@@ -164,16 +160,23 @@ export function MapPage({
   ];
 
   const danger = attention.some((a) => a.tone === "danger");
+  // The state of everything in one sentence, the worst first.
+  const [mood, say] = broken.length
+    ? ["down", t(broken.length === 1 ? "say.broken1" : "say.broken", { n: num(broken.length) })]
+    : offline.length
+      ? ["warn", t(offline.length === 1 ? "say.offline1" : "say.offline", { n: num(offline.length), name: offline[0].name })]
+      : up.length
+        ? ["up", t("say.flowing")]
+        : ["off", t(tunnels.length ? "say.stopped" : "say.none")];
 
   return (
     <div className="page is-on dash">
       {/* What needs a hand comes first, above the numbers: an offline server must not wait below the map. */}
       {attention.length > 0 && (
-        <section className={`card att-top ${danger ? "danger" : "warn"}`} aria-labelledby="att-h">
+        <section className={`att-top ${danger ? "danger" : "warn"}`} aria-labelledby="att-h">
           <h2 id="att-h">
             <Icon name="alert" size={18} />
             {t("att.title")}
-            <span className="att-count num">{num(attention.length)}</span>
           </h2>
           <ul className="att-list">
             {attention.map((a) => (
@@ -193,62 +196,59 @@ export function MapPage({
         </section>
       )}
 
-      <div className="stats">
-        <div className="card stat-card hero">
-          <Stat label={t("m.through")} icon="pulse" tone="water" value={<Odo value={num(rate.value, rate.decimals)} />} unit={rate.unit}>
-            <Sparkline values={throughput} />
-          </Stat>
-        </div>
-        <div className="card stat-card">
-          <Stat label={t("m.conns")} icon="link" value={<Odo value={num(conns)} />} note={t("m.connsNote", { n: num(up.length) })} />
-        </div>
-        <div className="card stat-card">
-          <Stat
-            label={t("m.tunnels")}
-            icon="tunnels"
-            value={<Odo value={num(up.length)} />}
-            unit={`${t("m.of")} ${num(tunnels.length)}`}
-            note={
-              tunnels.length ? (
-                <span className="state-bar" aria-hidden="true">
-                  {(["up", "down", "off"] as TunnelState[]).map((s) => count(s) > 0 && <i key={s} className={s} style={{ flexGrow: count(s) }} />)}
+      {/* Nothing to watch yet: what to do comes before the map. */}
+      {tunnels.length === 0 && (
+        <section className="card start-card" aria-labelledby="start-h">
+          <h2 id="start-h">{t("start.title")}</h2>
+          <ol className="start">
+            {(
+              [
+                ["servers", servers.length >= 2, true],
+                ["tunnels", false, servers.length >= 2],
+              ] as const
+            ).map(([page, done, ready], i) => (
+              <li key={page} className={done ? "done" : ""}>
+                <span className="step-n">{done ? <Icon name="check" size={16} /> : num(i + 1)}</span>
+                <span>
+                  <b>{t(`start.${page}`)}</b>
+                  <span className="small muted">{t(`start.${page}Text`)}</span>
                 </span>
-              ) : undefined
-            }
-          />
-        </div>
-        <div className="card stat-card">
-          <Stat
-            label={t("m.servers")}
-            icon="servers"
-            value={<Odo value={num(online.length)} />}
-            unit={`${t("m.of")} ${num(servers.length)}`}
-            tone={offline.length ? "danger" : undefined}
-            note={offline.length ? t("m.offlineNote", { names: offline.map((s) => s.name).join("، ") }) : t("m.allOnline")}
-          />
-        </div>
-      </div>
+                {!done && ready && (
+                  <button className="btn btn-primary btn-sm" type="button" onClick={() => navigate({ page })}>
+                    {t(page === "servers" ? "srv.add" : "tun.new")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
-      <section className="card flush map-card" aria-labelledby="map-h">
-        <header className="card-head">
-          <div className="card-titles">
-            <h2 id="map-h">{t("map.title")}</h2>
-            <p>{t("map.hint")}</p>
+      <section className="card flush scene" aria-labelledby="map-h">
+        <header className="scene-head">
+          <div className="scene-say">
+            <h2 id="map-h">
+              <i className={`dot ${mood}`} aria-hidden="true" />
+              {say}
+            </h2>
+            <p>
+              <span>{rich(t("say.servers", { n: num(online.length), all: num(servers.length) }))}</span>
+              <span>{rich(t("say.tunnels", { n: num(up.length), all: num(tunnels.length) }))}</span>
+              <span>{rich(t("say.conns", { n: num(conns) }))}</span>
+            </p>
           </div>
-          <div className="map-legend" aria-hidden="true">
-            <span>
-              <i className="dot up" />
-              {t("st.up")}
-            </span>
-            <span>
-              <i className="dot down" />
-              {t("st.down")}
-            </span>
-            <span>
-              <i className="dot off" />
-              {t("st.off")}
-            </span>
-          </div>
+          {tunnels.length > 0 && (
+            <div className="scene-rate">
+              <div>
+                <span className="cap">{t("m.through")}</span>
+                <span className="big" dir="ltr">
+                  <Odo value={num(rate.value, rate.decimals)} />
+                  <span className="unit">{rate.unit}</span>
+                </span>
+              </div>
+              <Sparkline values={throughput} />
+            </div>
+          )}
         </header>
         <div className="map-band" ref={band}>
           <canvas id="map" ref={canvas} role="img" aria-label={t("nav.map")} aria-describedby="map-alt" />
@@ -319,31 +319,19 @@ export function MapPage({
         </div>
       </section>
 
-      <div className="dash-grid">
+      <div className={`dash-grid ${tunnels.length ? "" : "is-one"}`}>
+        {tunnels.length > 0 && (
         <Card
           title={t("t.title")}
-          sub={tunnels.length ? t("t.sub", { up: num(up.length), all: num(tunnels.length) }) : undefined}
+          sub={t("t.sub", { up: num(up.length), all: num(tunnels.length) })}
           actions={
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => navigate({ page: "tunnels" })}>
+            <button className="btn btn-quiet btn-sm" type="button" onClick={() => navigate({ page: "tunnels" })}>
               {t("t.all")}
               <Icon name="chevron" size={16} />
             </button>
           }
           flush
         >
-          {tunnels.length === 0 ? (
-            <Empty
-              icon="tunnels"
-              title={t("t.emptyTitle")}
-              text={online.length < 2 ? t("tun.needTwo") : t("t.empty")}
-              action={
-                <button className="btn btn-primary btn-sm" type="button" onClick={() => navigate({ page: online.length < 2 ? "servers" : "tunnels" })}>
-                  <Icon name="plus" size={18} />
-                  {online.length < 2 ? t("srv.add") : t("tun.new")}
-                </button>
-              }
-            />
-          ) : (
             <ul className="t-list">
               {tunnels.map((x) => {
                 const r = rateParts(x.rate);
@@ -385,24 +373,14 @@ export function MapPage({
                 );
               })}
             </ul>
-          )}
         </Card>
+        )}
 
         <div className="dash-side">
-          {attention.length === 0 && (
-            <Card title={t("att.title")} sub={t("att.clearText")}>
-              <div className="all-clear">
-                <span className="ok-mark" aria-hidden="true">
-                  <Icon name="check" size={20} />
-                </span>
-                <span>{t("att.clear")}</span>
-              </div>
-            </Card>
-          )}
           <Card
             title={t("m.load")}
             actions={
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => navigate({ page: "servers" })}>
+              <button className="btn btn-quiet btn-sm" type="button" onClick={() => navigate({ page: "servers" })}>
                 {t("t.all")}
                 <Icon name="chevron" size={16} />
               </button>
@@ -436,9 +414,9 @@ function Well({ level = 0.6, online = true }: { level?: number; online?: boolean
   const y = 40 - 14 * level;
   return (
     <svg className="srv-well" viewBox="0 0 44 44" aria-hidden="true">
-      <path d="M4 16h36" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
-      <path d="M12 16a10 7 0 0 1 20 0Z" fill="var(--accent)" />
-      <rect x="18" y="16" width="8" height="25" rx="2" fill="var(--stratum-3)" />
+      <path d="M4 16h36" stroke="var(--ochre)" strokeWidth="2" strokeLinecap="round" />
+      <path d="M12 16a10 7 0 0 1 20 0Z" fill="var(--ochre)" />
+      <rect x="18" y="16" width="8" height="25" rx="2" fill="var(--bed)" />
       <rect x="18" y={y} width="8" height={41 - y} rx="2" fill={online ? "var(--water)" : "var(--text-3)"} />
     </svg>
   );
@@ -466,12 +444,16 @@ function Meter({ label, pct }: { label: string; pct: number | null }) {
  */
 type JoinWay = "internet" | "gre" | "vxlan" | "reverse";
 
+const WAY_ICON: Record<JoinWay, string> = { internet: "map", gre: "networks", vxlan: "networks", reverse: "back" };
+
 /** The port a reverse agent listens on, until another is typed. */
 const REVERSE_PORT = "29001";
 
 function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agentsOn: boolean; onClose: () => void }) {
   const { t, lang, digitsOf, toast } = useApp();
   const [way, setWay] = useState<JoinWay>("internet");
+  // The usual way is chosen already; the others are shown when they are asked for.
+  const [ways, setWays] = useState(false);
   const [name, setName] = useState("");
   const [host, setHost] = useState(location.hostname.replace(/^\[|\]$/g, ""));
   const [transport, setTransport] = useState<LinkTransport>("auto");
@@ -586,11 +568,14 @@ function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agen
         value={transport}
         options={(["auto", "tcpmux", "kcp", "wss", "quic"] as LinkTransport[]).map((x) => [x, t(`add.x.${x}`)] as [LinkTransport, string])}
         onChange={setTransport}
+        label={t("add.transport")}
       />
       <span className="help">{help}</span>
       {transport !== "auto" && <span className="help">{t(transport === "quic" ? "add.newAgentQuic" : "add.newAgent")}</span>}
     </div>
   );
+  const linkNote = pairOf(t("add.transport"), t(`add.x.${transport}`));
+  const stage = joined ? 2 : code ? 1 : 0;
   return (
     <Dialog
       title={t("add.title")}
@@ -612,6 +597,11 @@ function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agen
             <button className="btn btn-ghost btn-sm" type="button" onClick={onClose}>
               {code ? t("close") : t("cancel")}
             </button>
+            {code && left <= 0 && way === "internet" && (
+              <button className="btn btn-primary btn-sm" type="button" onClick={() => setCode("")}>
+                {t("add.again")}
+              </button>
+            )}
             {!code && (
               <button className="btn btn-primary btn-sm" type="button" disabled={!ready || blocked || busy} onClick={() => void make()}>
                 {busy ? t("add.making") : t("add.make")}
@@ -621,29 +611,53 @@ function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agen
         )
       }
     >
+      <ol className="steps" aria-label={t("wz.steps")}>
+        {["add.s1", "add.s2", "add.s3"].map((k, i) => (
+          <li key={k} className={i < stage || joined ? "done" : i === stage ? "now" : ""} aria-current={i === stage ? "step" : undefined}>
+            <span className="step-btn">
+              <span className="step-n">{i < stage || joined ? <Icon name="check" size={16} /> : digitsOf(String(i + 1))}</span>
+              <span className="step-name">{t(k)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
       {blocked && <p className="err small">{t("add.off")}</p>}
       {!code && (
         <>
           <div className="field">
             <span className="label">{t("add.way")}</span>
-            <div className="join-ways" role="group" aria-label={t("add.way")}>
-              {(["internet", "gre", "vxlan", "reverse"] as JoinWay[]).map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  className="join-way"
-                  aria-pressed={way === w}
-                  onClick={() => {
-                    setWay(w);
-                    setError("");
-                  }}
-                >
-                  <Icon name={w === "gre" || w === "vxlan" ? "networks" : w === "reverse" ? "back" : "map"} size={18} />
-                  <b>{t(`add.way.${w}`)}</b>
-                  <span>{t(`add.way.${w}.d`)}</span>
+            {!ways ? (
+              <div className="given">
+                <Icon name={WAY_ICON[way]} size={18} />
+                <div>
+                  <b>{t(`add.way.${way}`)}</b>
+                  <span className="label">{t(`add.way.${way}.d`)}</span>
+                </div>
+                <button className="btn btn-ghost btn-sm" type="button" onClick={() => setWays(true)} aria-label={`${t("wz.change")}: ${t("add.way")}`}>
+                  {t("wz.change")}
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="join-ways" role="group" aria-label={t("add.way")}>
+                {(["internet", "gre", "vxlan", "reverse"] as JoinWay[]).map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    className="join-way"
+                    aria-pressed={way === w}
+                    onClick={() => {
+                      setWay(w);
+                      setError("");
+                    }}
+                  >
+                    <Icon name={WAY_ICON[w]} size={18} />
+                    <b>{t(`add.way.${w}`)}</b>
+                    <span>{t(`add.way.${w}.d`)}</span>
+                    {w === "internet" && <span className="badge">{t("add.way.usual")}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="field">
             <label htmlFor="add-name">{t("add.name")}</label>
@@ -667,25 +681,22 @@ function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agen
                 <input className="text mono" id="add-host" dir="ltr" value={host} onChange={(e) => setHost(e.target.value)} />
                 <span className="help">{t("add.addrHelp")}</span>
                 {greHost && <span className="help">{t("add.greHelp")}</span>}
-                <span className="err">{error}</span>
-              </div>
-              <AgentPortField id="add-port" value={ownPort} onChange={setOwnPort} main={mainPort} />
-              <div className="field">
-                <span className="label">{t("add.transport")}</span>
-                <Seg
-                  value={transport}
-                  options={(["auto", "tcpmux", "kcp", "wss", "quic"] as LinkTransport[]).map((x) => [x, t(`add.x.${x}`)] as [LinkTransport, string])}
-                  onChange={setTransport}
-                />
-                <span className="help">{t(`add.x.${transport}.d`, { p: portText(transport) })}</span>
                 {openList && (
                   <span className="help">
                     {t("add.ports", { list: "" })}
                     <code dir="ltr">{openList}</code>
                   </span>
                 )}
-                {transport !== "auto" && <span className="help">{t(transport === "quic" ? "add.newAgentQuic" : "add.newAgent")}</span>}
+                {error && (
+                  <span className="err" role="alert">
+                    {error}
+                  </span>
+                )}
               </div>
+              <More title={t("more.title")} note={noteOf([linkNote, ownPort && pairOf(t("add.portShort"), ownPort)], [])} show={!agentPortOk(ownPort)}>
+                {transportField(t(`add.x.${transport}.d`, { p: portText(transport) }))}
+                <AgentPortField id="add-port" value={ownPort} onChange={setOwnPort} main={mainPort} />
+              </More>
             </>
           )}
           {way === "reverse" && (
@@ -738,32 +749,40 @@ function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agen
                   {error}
                 </span>
               )}
-              {transportField(
-                transport === "auto"
-                  ? t("add.rev.auto")
-                  : t(`add.x.${transport}.d`, { p: String(/^\d+$/.test(rport) ? (transport === "wss" || transport === "quic" ? +rport + 1 : +rport) : "?") }),
-              )}
               {portOk && (
                 <p className="help">
                   {t(revGre ? "add.rev.gre.ports" : "add.rev.ports")} <code dir="ltr">{linkPorts(+rport, transport)}</code>
                 </p>
               )}
-              <ol className="gre-steps">
-                <li>{t(revGre ? "add.rev.gre.step1" : "add.rev.step1", { kind: kindLabel(revKind) })}</li>
-                <li>{t(revGre ? "add.rev.gre.step2" : "add.rev.step2")}</li>
-                <li>{t(revGre ? "add.rev.gre.step3" : "add.rev.step3")}</li>
-              </ol>
+              <More title={t("more.title")} note={linkNote}>
+                {transportField(
+                  transport === "auto"
+                    ? t("add.rev.auto")
+                    : t(`add.x.${transport}.d`, { p: String(/^\d+$/.test(rport) ? (transport === "wss" || transport === "quic" ? +rport + 1 : +rport) : "?") }),
+                )}
+              </More>
+              <More title={t("add.what")}>
+                <ol className="gre-steps">
+                  <li>{t(revGre ? "add.rev.gre.step1" : "add.rev.step1", { kind: kindLabel(revKind) })}</li>
+                  <li>{t(revGre ? "add.rev.gre.step2" : "add.rev.step2")}</li>
+                  <li>{t(revGre ? "add.rev.gre.step3" : "add.rev.step3")}</li>
+                </ol>
+              </More>
             </>
           )}
           {overLink && (
             <>
               <NewGreLinkFields id="add-ip" ip={ip} onIp={setIp} ipLabel={t("add.gre.ip")} error={error} networks={networks} netId={netId} onNet={setNetId} panelPublic={panelPublic} kind={linkKind} />
-              <AgentPortField id="add-port" value={ownPort} onChange={setOwnPort} main={mainPort} />
-              <ol className="gre-steps">
-                <li>{t("add.gre.step1", { kind: kindLabel(linkKind) })}</li>
-                <li>{t("add.gre.step2")}</li>
-                <li>{t(linkKind === "vxlan" ? "add.vx.step3" : "add.gre.step3")}</li>
-              </ol>
+              <More title={t("more.title")} note={noteOf([ownPort && pairOf(t("add.portShort"), ownPort)], [t("add.portShort")])} show={!agentPortOk(ownPort)}>
+                <AgentPortField id="add-port" value={ownPort} onChange={setOwnPort} main={mainPort} />
+              </More>
+              <More title={t("add.what")}>
+                <ol className="gre-steps">
+                  <li>{t("add.gre.step1", { kind: kindLabel(linkKind) })}</li>
+                  <li>{t("add.gre.step2")}</li>
+                  <li>{t(linkKind === "vxlan" ? "add.vx.step3" : "add.gre.step3")}</li>
+                </ol>
+              </More>
             </>
           )}
         </>
@@ -791,21 +810,22 @@ function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agen
             <span className="label">{t("add.run")}</span>
             <CodeBlock text={`bash <(curl -fsSL https://raw.githubusercontent.com/Erfan-XRay/Kariz/main/scripts/kariz.sh) --agent ${code}`} />
             <span className="help">{t(gre && rev ? "add.rev.gre.runHelp" : gre ? "add.gre.runHelp" : rev ? "add.rev.runHelp" : "add.runHelp", { kind: kindLabel(gre?.kind) })}</span>
-            <span className="label" style={{ marginTop: "var(--sp-3)" }}>
-              {t("add.runInstalled")}
-            </span>
-            <CodeBlock text={`kariz-manager --agent ${code}`} />
-            <span className="help">
-              {t("add.offline")}{" "}
-              <a href={`https://erfan-xray.github.io/Kariz/${lang === "fa" ? "fa/" : ""}docs/offline/`} target="_blank" rel="noopener noreferrer">
-                {t("add.offlineLink")}
-              </a>
-            </span>
             {(!gre || rev) && transport !== "auto" && <span className="help">{t("add.via", { t: t(`add.x.${transport}`) })}</span>}
-            <span className="countdown">{joined ? "" : t("add.valid", { m: digitsOf(mmss) })}</span>
           </div>
+          <More title={t("add.other")}>
+            <div className="field">
+              <span className="label">{t("add.runInstalled")}</span>
+              <CodeBlock text={`kariz-manager --agent ${code}`} />
+              <span className="help">
+                {t("add.offline")}{" "}
+                <a href={`https://erfan-xray.github.io/Kariz/${lang === "fa" ? "fa/" : ""}docs/offline/`} target="_blank" rel="noopener noreferrer">
+                  {t("add.offlineLink")}
+                </a>
+              </span>
+            </div>
+          </More>
           <div className={`waiting ${joined ? "done" : ""}`}>
-            {!joined && (
+            {!joined && left > 0 && (
               <svg className="qloader" viewBox="0 0 180 90" aria-hidden="true">
                 <path className="bed" d="M30 58 L158 76" />
                 <path className="flow" pathLength={1} d="M30 58 L158 76" />
@@ -816,7 +836,15 @@ function AddServer({ servers, agentsOn, onClose }: { servers: ServerInfo[]; agen
                 <path className="out" d="M164 68 L178 77 L164 86 Z" />
               </svg>
             )}
-            <span>{joined ? t("add.connected", { name: joined.name }) : t("add.waiting")}</span>
+            {joined && (
+              <span className="ok-mark" aria-hidden="true">
+                <Icon name="check" size={20} />
+              </span>
+            )}
+            <span>
+              {joined ? t("add.connected", { name: joined.name }) : left > 0 ? t("add.waiting") : t("add.expired")}
+              {!joined && left > 0 && <span className="countdown">{t("add.valid", { m: digitsOf(mmss) })}</span>}
+            </span>
           </div>
           {(gre || rev) && !joined && <p className="muted small">{t("add.gre.later")}</p>}
         </>
@@ -886,6 +914,13 @@ export function ServersPage({ servers, loaded, agentsOn, onChanged }: { servers:
   };
   // Added, and its agent has never connected (one added over GRE waits here until its command is run).
   const waiting = (s: ServerInfo) => !s.local && !s.online && !s.last_seen;
+  /** What can be done with a server, besides what its card or row already offers. */
+  const actions = (s: ServerInfo) => [
+    { label: t("us.open"), icon: "gauge", run: () => setUsageOf(s) },
+    { label: t("srv.auto"), icon: "clock", run: () => setAuto(s.id) },
+    ...(!s.local && s.online ? [{ label: t("srv.edit"), icon: "edit", run: () => setFixing(s.id) }] : []),
+    ...(!s.local ? [{ label: t("srv.remove"), icon: "trash", danger: true, run: () => setRemoving(s) }] : []),
+  ];
   const uptime = (secs: number) => {
     const d = Math.floor(secs / 86400);
     const h = Math.floor((secs % 86400) / 3600);
@@ -896,12 +931,8 @@ export function ServersPage({ servers, loaded, agentsOn, onChanged }: { servers:
       <div className="page-band">
         <div className="summary">
           <div>
-            <b>{num(servers.length)}</b>
-            <span>{t("m.serversNote")}</span>
-          </div>
-          <div>
-            <b className={online < servers.length ? "warn-text" : "ok-text"}>{num(online)}</b>
-            <span>{t("srv.online")}</span>
+            <b>{num(online)}</b>
+            <span>{t("srv.onlineOf", { all: num(servers.length) })}</span>
           </div>
         </div>
         <div className="grow" />
@@ -928,11 +959,10 @@ export function ServersPage({ servers, loaded, agentsOn, onChanged }: { servers:
             {loaded && servers.length > 1 && (
               <button className="btn btn-ghost btn-sm" type="button" onClick={() => setOrder(servers.map((s) => s.id))}>
                 <Icon name="arrange" size={18} />
-                {t("arr.start")}
+                <span className="btn-word">{t("arr.start")}</span>
               </button>
             )}
             <button className="btn btn-primary btn-sm" type="button" onClick={() => setAdding(true)}>
-              <span className="shine" />
               <Icon name="plus" size={18} />
               {t("srv.add")}
             </button>
@@ -983,7 +1013,7 @@ export function ServersPage({ servers, loaded, agentsOn, onChanged }: { servers:
                             {s.name}
                             {s.local && <span className="badge">{t("srv.panelBadge")}</span>}
                           </span>
-                          <span className="sr-sub">{s.version ? `${t("srv.version", { v: s.version })} · ${s.arch}` : t("srv.notYet")}</span>
+                          <span className="sr-sub">{s.version ? `${t("srv.version", { v: `⁦${s.version}⁩` })} · ⁦${s.arch}⁩` : t("srv.notYet")}</span>
                         </div>
                       </td>
                       <td>
@@ -1020,15 +1050,7 @@ export function ServersPage({ servers, loaded, agentsOn, onChanged }: { servers:
                               <span className="sr-fix">{t(waiting(s) ? "srv.newCode" : "srv.reconnect")}</span>
                             </button>
                           )}
-                          <Menu
-                            label={t("srv.actions", { name: s.name })}
-                            items={[
-                              { label: t("us.open"), icon: "gauge", run: () => setUsageOf(s) },
-                              { label: t("srv.auto"), icon: "clock", run: () => setAuto(s.id) },
-                              ...(!s.local && s.online ? [{ label: t("srv.edit"), icon: "edit", run: () => setFixing(s.id) }] : []),
-                              ...(!s.local ? [{ label: t("srv.remove"), icon: "trash", danger: true, run: () => setRemoving(s) }] : []),
-                            ]}
-                          />
+                          <Menu label={t("srv.actions", { name: s.name })} items={actions(s)} />
                         </div>
                       </td>
                     </tr>
@@ -1054,12 +1076,16 @@ export function ServersPage({ servers, loaded, agentsOn, onChanged }: { servers:
                       {s.name}
                       {s.local && <span className="badge">{t("srv.panelBadge")}</span>}
                     </div>
-                    <div className="srv-sub">{s.version ? `${t("srv.version", { v: s.version })} · ${s.arch}` : t("srv.notYet")}</div>
+                    <div className="srv-sub">
+                      {s.version ? t("srv.version", { v: `⁦${s.version}⁩` }) : t("srv.notYet")}
+                      {s.version && <span className="srv-arch">{` · ⁦${s.arch}⁩`}</span>}
+                    </div>
                   </div>
                   <StatePill
                     state={s.online ? "up" : "down"}
                     label={s.online ? t("srv.online") : waiting(s) ? t("srv.waiting") : `${t("srv.offline")}${s.seen_secs != null ? ` · ${ago(s.seen_secs)}` : ""}`}
                   />
+                  <Menu label={t("srv.actions", { name: s.name })} items={actions(s).slice(1)} />
                 </header>
                 {!s.online && !s.local && (
                   <div className="srv-alert" role="status">
@@ -1113,57 +1139,39 @@ export function ServersPage({ servers, loaded, agentsOn, onChanged }: { servers:
                   </>
                 )}
                 <ServerUsageLine id={s.id} />
-                {s.reverse && (
+                {(s.reverse || s.gre || (s.agent_port && !s.reverse)) && (
                   <div className="srv-ips">
-                    <span className="badge" title={t("srv.viaRev", { addr: hostPort(s.reverse.host, s.reverse.port) })}>
-                      {t("srv.revChip", { addr: `\u2066${hostPort(s.reverse.host, s.reverse.port)}\u2069` })}
-                    </span>
+                    {s.reverse && (
+                      <span className="badge muted" title={t("srv.viaRev", { addr: hostPort(s.reverse.host, s.reverse.port) })}>
+                        {t("srv.revChip", { addr: `\u2066${hostPort(s.reverse.host, s.reverse.port)}\u2069` })}
+                      </span>
+                    )}
+                    {s.gre && (
+                      <span className="badge muted" title={t("srv.viaGre", { network: s.gre.network })}>
+                        {t("srv.greChip", { kind: kindLabel(s.gre.kind), network: s.gre.network })}
+                      </span>
+                    )}
+                    {s.agent_port && !s.reverse && (
+                      <span className="badge muted" title={t("srv.portTitle", { port: s.agent_port })}>
+                        {t("srv.portChip", { port: s.agent_port })}
+                      </span>
+                    )}
                   </div>
                 )}
-                {s.gre && (
-                  <div className="srv-ips">
-                    <span className="badge" title={t("srv.viaGre", { network: s.gre.network })}>
-                      {t("srv.greChip", { kind: kindLabel(s.gre.kind), network: s.gre.network })}
-                    </span>
-                  </div>
-                )}
-                {s.agent_port && !s.reverse && (
-                  <div className="srv-ips">
-                    <span className="badge" title={t("srv.portTitle", { port: s.agent_port })}>
-                      {t("srv.portChip", { port: s.agent_port })}
-                    </span>
-                  </div>
-                )}
-                {(s.ip4 || s.ip6) && (
+                {(s.ip4 || s.ip6 || s.addr) && (
                   <div className="srv-ips" dir="ltr">
                     {s.ip4 && <CopyValue what={t("srv.ip4")} label={t("srv.ip4")} value={s.ip4} />}
                     {s.ip6 && <CopyValue what={t("srv.ip6")} label={t("srv.ip6")} value={s.ip6} />}
+                    {s.addr && s.addr !== s.ip4 && s.addr !== s.ip6 && <CopyValue what={t("srv.address")} value={s.addr} />}
                   </div>
                 )}
                 <footer className="srv-foot">
-                  <span className={`badge ${s.tunnels.length ? "" : "muted"}`}>{t(s.tunnels.length === 1 ? "srv.tn1" : "srv.tn", { n: num(s.tunnels.length) })}</span>
-                  {s.addr && s.addr !== s.ip4 && s.addr !== s.ip6 && <CopyValue what={t("srv.address")} value={s.addr} />}
+                  <span className="small muted">{t(s.tunnels.length === 1 ? "srv.tn1" : "srv.tn", { n: num(s.tunnels.length) })}</span>
                   <span className="grow" />
-                  <button className="btn btn-quiet btn-sm" type="button" onClick={() => setUsageOf(s)}>
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => setUsageOf(s)}>
                     <Icon name="gauge" size={16} />
                     {t("us.open")}
                   </button>
-                  <button className="btn btn-quiet btn-sm" type="button" onClick={() => setAuto(s.id)}>
-                    <Icon name="clock" size={16} />
-                    {t("srv.auto")}
-                  </button>
-                  {!s.local && s.online && (
-                    <button className="btn btn-quiet btn-sm" type="button" onClick={() => setFixing(s.id)}>
-                      <Icon name="edit" size={16} />
-                      {t("srv.edit")}
-                    </button>
-                  )}
-                  {!s.local && (
-                    <button className="btn btn-quiet btn-sm" type="button" onClick={() => setRemoving(s)}>
-                      <Icon name="trash" size={16} />
-                      {t("srv.remove")}
-                    </button>
-                  )}
                 </footer>
               </li>
             );
@@ -1400,11 +1408,34 @@ function Sessions() {
   );
 }
 
-export function SettingsPage({ hasPassword, onPasswordSet, updates }: { hasPassword: boolean; onPasswordSet: () => void; updates?: React.ReactNode }) {
+/** The parts of the settings, each with its own address (#/settings/bak): id, title, icon. */
+export const SETTINGS = [
+  ["sec", "set.sec", "shield"],
+  ["upd", "set.updates", "update"],
+  ["tg", "set.telegram", "bell"],
+  ["use", "set.usage", "gauge"],
+  ["bak", "set.backup", "download"],
+  ["look", "set.look", "palette"],
+] as const;
+
+export function SettingsPage({
+  section,
+  onSection,
+  hasPassword,
+  onPasswordSet,
+  updates,
+}: {
+  /** The part shown. None: the first one, and on a phone the list of them. */
+  section?: string;
+  onSection: (id?: string) => void;
+  hasPassword: boolean;
+  onPasswordSet: () => void;
+  updates?: React.ReactNode;
+}) {
   const { t, lang, setLang, theme, setTheme, digits, setDigits, low, setLow, toast } = useApp();
   const [dialog, setDialog] = useState(false);
   const [backup, setBackup] = useState<"save" | "restore" | null>(null);
-  const [at, setAt] = useState("sec");
+  const at = SETTINGS.some(([id]) => id === section) ? section : "sec";
   const row = (title: string, text: string, control: React.ReactNode) => (
     <div className="set-row">
       <div>
@@ -1414,50 +1445,32 @@ export function SettingsPage({ hasPassword, onPasswordSet, updates }: { hasPassw
       <div className="ctl">{control}</div>
     </div>
   );
-  const sections: [string, string, string][] = [
-    ["sec", t("set.sec"), "shield"],
-    ["upd", t("set.updates"), "update"],
-    ["tg", t("set.telegram"), "bell"],
-    ["use", t("set.usage"), "gauge"],
-    ["bak", t("set.backup"), "download"],
-    ["look", t("set.look"), "palette"],
-  ];
-
-  // The section in view is the one lit in the list.
-  useEffect(() => {
-    const main = document.querySelector(".main");
-    const els = sections.map(([id]) => document.getElementById(`set-${id}`)).filter((x): x is HTMLElement => !!x);
-    const io = new IntersectionObserver(
-      (entries) => {
-        const seen = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (seen) setAt(seen.target.id.slice(4));
-      },
-      { root: main, rootMargin: "0px 0px -60% 0px" },
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, [!!updates]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="page is-on settings">
+    <div className={`page is-on settings ${section ? "has-section" : ""}`}>
       <nav className="settings-nav" aria-label={t("page.settings")}>
-        {sections.map(([id, label, icon]) => (
+        {SETTINGS.map(([id, label, icon]) => (
           <button
             key={id}
             type="button"
             aria-current={at === id ? "true" : undefined}
-            onClick={() => {
-              setAt(id);
-              document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
+            onClick={() => onSection(id)}
           >
             <Icon name={icon} size={18} />
-            {label}
+            {t(label)}
+            <span className="chev">
+              <Icon name="chevron" size={16} />
+            </span>
           </button>
         ))}
       </nav>
-      <div className="settings-body">
-        <Card title={t("set.sec")} id="set-sec" className="set-section">
+      <div className="settings-body" key={at}>
+        <button className="btn btn-quiet btn-sm settings-back" type="button" onClick={() => onSection()}>
+          <Icon name="back" size={18} />
+          {t("page.settings")}
+        </button>
+        {at === "sec" && (
+        <Card title={t("set.sec")} id="set-sec">
           {row(
             t("set.pw"),
             t(hasPassword ? "set.pwSet" : "set.pwNone"),
@@ -1469,16 +1482,20 @@ export function SettingsPage({ hasPassword, onPasswordSet, updates }: { hasPassw
           {row(t("set.link"), t("set.linkText"), <LoginLink />)}
           {row(t("set.sessions"), t("set.sessionsText"), <Sessions />)}
         </Card>
-        <div id="set-upd" className="set-section">
-          {updates}
-        </div>
-        <div id="set-tg" className="set-section">
-          <TelegramSection />
-        </div>
-        <Card title={t("set.usage")} id="set-use" className="set-section">
-          <UsageSettingsRows row={row} />
-        </Card>
-        <Card title={t("set.backup")} id="set-bak" className="set-section">
+        )}
+        {at === "upd" && <div id="set-upd">{updates}</div>}
+        {at === "tg" && (
+          <div id="set-tg">
+            <TelegramSection />
+          </div>
+        )}
+        {at === "use" && (
+          <Card title={t("set.usage")} id="set-use">
+            <UsageSettingsRows row={row} />
+          </Card>
+        )}
+        {at === "bak" && (
+        <Card title={t("set.backup")} id="set-bak">
           {row(
             t("set.backupSave"),
             t("set.backupSaveText"),
@@ -1496,12 +1513,15 @@ export function SettingsPage({ hasPassword, onPasswordSet, updates }: { hasPassw
             </button>,
           )}
         </Card>
-        <Card title={t("set.look")} id="set-look" className="set-section">
+        )}
+        {at === "look" && (
+        <Card title={t("set.look")} id="set-look">
           {row(t("set.lang"), "", <Seg value={lang} options={[["fa", "فارسی"], ["en", "English"]]} onChange={setLang} />)}
           {row(t("set.theme"), "", <Seg value={theme} options={[["night", t("set.night")], ["dawn", t("set.dawn")]]} onChange={setTheme} />)}
           {lang === "fa" && row(t("set.digits"), "", <Seg value={digits} options={[["fa", t("set.digitsFa")], ["latin", t("set.digitsLatin")]]} onChange={setDigits} />)}
           {row(t("set.motion"), t("set.motionText"), <Seg value={low ? "low" : "full"} options={[["full", t("set.motionFull")], ["low", t("set.motionLow")]]} onChange={(v) => setLow(v === "low", true)} />)}
         </Card>
+        )}
       </div>
       {backup === "save" && <BackupDialog onClose={() => setBackup(null)} />}
       {backup === "restore" && <RestoreDialog onClose={() => setBackup(null)} onDone={() => {}} />}

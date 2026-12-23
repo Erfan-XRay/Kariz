@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import { FA_DIGITS } from "./i18n";
 import { useApp } from "./store";
 import { copyText } from "./clipboard";
@@ -125,6 +125,13 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h10" />,
+  language: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5Z" />
+    </>
+  ),
   more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="3" />,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="3" />,
   arrange: <path d="M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3" />,
@@ -254,14 +261,18 @@ const FOCUSABLE =
  * Keeps the keyboard inside a modal: Tab and Shift+Tab go round its controls instead of out
  * into the page behind it, and when it closes focus goes back to what opened it.
  */
+const traps: HTMLElement[] = [];
+
 export function useFocusTrap(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
+    traps.push(box);
     const opener = document.activeElement as HTMLElement | null;
     const controls = () => [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => n.getClientRects().length > 0);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
+      // Of two open boxes (a question over the wizard) only the one on top holds the focus.
+      if (e.key !== "Tab" || traps[traps.length - 1] !== box) return;
       const list = controls();
       if (list.length === 0) return e.preventDefault();
       const first = list[0];
@@ -279,6 +290,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>) {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      traps.splice(traps.indexOf(box), 1);
       opener?.focus?.();
     };
   }, [ref]);
@@ -388,11 +400,37 @@ export function ChannelLink({ variant }: { variant: "square" | "chip" }) {
   );
 }
 
-/** A row of choices, one pressed. */
+/**
+ * Where the chosen child of a box is, so one mark can slide to it instead of every option
+ * lighting up on its own. It follows the box when it changes size or wraps to two lines.
+ */
+export function useMark(box: RefObject<HTMLElement | null>, chosen: string, on: unknown): CSSProperties | null {
+  const [at, setAt] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const place = () => {
+      const it = [...el.querySelectorAll<HTMLElement>(chosen)].find((n) => n.offsetWidth > 0);
+      const next = it ? { x: it.offsetLeft, y: it.offsetTop, w: it.offsetWidth, h: it.offsetHeight } : null;
+      setAt((old) => (old && next && old.x === next.x && old.y === next.y && old.w === next.w && old.h === next.h ? old : next));
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    for (const c of el.children) watch.observe(c);
+    return () => watch.disconnect();
+  }, [box, chosen, on]);
+  return at && { width: at.w, height: at.h, transform: `translate(${at.x}px, ${at.y}px)` };
+}
+
 /** Buttons of which one is on. An option can carry a count, shown as a badge beside its label. */
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string, string?][]; onChange: (v: T) => void; label?: string }) {
+  const { lang } = useApp();
+  const box = useRef<HTMLDivElement>(null);
+  const mark = useMark(box, '[aria-pressed="true"]', `${value}${lang}${options.length}`);
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className="seg" role="group" aria-label={label} ref={box}>
+      {mark && <span className="seg-mark" aria-hidden="true" style={mark} />}
       {options.map(([v, label, count]) => (
         <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>
           {label}

@@ -18,7 +18,6 @@ on:
       - "README_FA.md"
       - "CHANGELOG.md"
       - "Cargo.toml"
-      - "panel/web/src/tokens.css"
       - "panel/web/src/draw.ts"
       - "panel/web/src/fonts/**"
       - ".github/workflows/site.yml"

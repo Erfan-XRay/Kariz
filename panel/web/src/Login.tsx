@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { ApiError, api } from "./api";
-import { paletteNow } from "./draw";
-import { startLoginScene } from "./scene-login";
-import type { LoginScene } from "./scene-login";
+import { copyText } from "./clipboard";
 import { useApp } from "./store";
-import { ChannelLink, Copyright, Icon } from "./ui";
+import { ChannelLink, Copyright, Icon, Seg } from "./ui";
+import { Well } from "./Well";
 import logo from "./logo.svg";
 
 /** The token in what the user pasted: a whole link, or just its 64 characters. */
@@ -13,6 +12,8 @@ export function tokenIn(text: string): string | null {
   const m = text.match(/#t=([0-9a-f]{64})/i) ?? text.match(/\b([0-9a-f]{64})\b/i);
   return m ? m[1].toLowerCase() : null;
 }
+
+const LINK_COMMAND = "kariz-manager panel link";
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -37,9 +38,6 @@ export function Login({
   onSignedIn: (csrf: string) => void;
 }) {
   const { t, lang, setLang, theme, setTheme, low, num } = useApp();
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<LoginScene | null>(null);
-  const lowRef = useRef(low);
   const [mode, setMode] = useState<"password" | "link">(hasPassword && !initialError ? "password" : "link");
   const [password, setPassword] = useState("");
   const [shown, setShown] = useState(false);
@@ -49,22 +47,9 @@ export function Login({
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [shake, setShake] = useState(0);
+  const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    lowRef.current = low;
-  }, [low]);
-
-  useEffect(() => {
-    if (!canvas.current) return;
-    const s = startLoginScene(canvas.current, {
-      palette: paletteNow,
-      low: () => lowRef.current,
-      rtl: () => document.documentElement.dir === "rtl",
-    });
-    scene.current = s;
-    return () => s.stop();
-  }, []);
+  const still = low || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // The server said yes. Before the dashboard opens, check that the browser kept the
   // session cookie: some (Safari over a self-signed certificate) drop it silently, and the
@@ -74,41 +59,41 @@ export function Login({
       const kept = await api.session().then((s) => s.authenticated, () => false);
       if (!kept) {
         setBusy(false);
-        scene.current?.ripple();
         setShake((n) => n + 1);
         setError(t("login.noCookie"));
         return;
       }
       setLeaving(true);
-      scene.current?.descend(() => onSignedIn(csrf));
+      // The dive into the well; the dashboard is loaded meanwhile. A still scene has no dive.
+      setTimeout(() => onSignedIn(csrf), still ? 0 : 620);
     },
-    [onSignedIn, t],
+    [onSignedIn, t, still],
   );
 
   const fail = (message: string) => {
     setBusy(false);
-    scene.current?.ripple();
     setShake((n) => n + 1);
     setError(message);
     requestAnimationFrame(() => input.current?.focus());
   };
 
+  const signInWithLink = async (text: string) => {
+    const token = tokenIn(text);
+    if (!token) return fail(t(text.trim() ? "login.notLink" : "login.emptyLink"));
+    setBusy(true);
+    setError("");
+    try {
+      const { csrf } = await api.loginWithLink(token);
+      await succeed(csrf);
+    } catch (e) {
+      fail(loginError(e, true, t, num));
+    }
+  };
+
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     if (busy || leaving) return;
-    if (mode === "link") {
-      const token = tokenIn(linkText);
-      if (!token) return fail(t(linkText.trim() ? "login.notLink" : "login.emptyLink"));
-      setBusy(true);
-      setError("");
-      try {
-        const { csrf } = await api.loginWithLink(token);
-        await succeed(csrf);
-      } catch (e) {
-        fail(loginError(e, true, t, num));
-      }
-      return;
-    }
+    if (mode === "link") return signInWithLink(linkText);
     if (!password) return fail(t("login.empty"));
     setBusy(true);
     setError("");
@@ -130,44 +115,48 @@ export function Login({
   const hint = mode === "link" ? (hasPassword ? t("login.linkHint") : t("login.noPassword")) : "";
 
   return (
-    <section id="login" className="screen is-on" aria-labelledby="login-title">
-      <canvas id="login-scene" ref={canvas} aria-hidden="true" />
-      <div className="login-top">
-        <div className="brand">
-          <img src={logo} alt="" />
-          <span>Kariz</span>
+    <section id="login" className={`screen is-on ${leaving ? "is-diving" : ""}`} aria-labelledby="login-title">
+      <div className="login-pane">
+        <div className="login-top">
+          <div className="brand">
+            <img src={logo} alt="" />
+            <span>Kariz</span>
+          </div>
+          <div className="chip-group">
+            <button className="chip" type="button" onClick={() => setLang(lang === "fa" ? "en" : "fa")}>
+              {lang === "fa" ? "English" : "فارسی"}
+            </button>
+            <button
+              className="chip"
+              type="button"
+              aria-label={t("a11y.theme", { theme: t(theme === "night" ? "theme.dawn" : "theme.night") })}
+              title={t("a11y.theme", { theme: t(theme === "night" ? "theme.dawn" : "theme.night") })}
+              onClick={() => setTheme(theme === "night" ? "dawn" : "night")}
+            >
+              <Icon name={theme === "night" ? "sun" : "moon"} size={20} />
+            </button>
+            <ChannelLink variant="chip" />
+          </div>
         </div>
-        <div className="chip-group">
-          <button className="chip" type="button" onClick={() => setLang(lang === "fa" ? "en" : "fa")}>
-            {lang === "fa" ? "English" : "فارسی"}
-          </button>
-          <button className="chip" type="button" onClick={() => setTheme(theme === "night" ? "dawn" : "night")}>
-            <Icon name={theme === "night" ? "sun" : "moon"} size={16} />
-            {theme === "night" ? t("theme.dawn") : t("theme.night")}
-          </button>
-          <ChannelLink variant="chip" />
-        </div>
-      </div>
 
-      <form className={`login-form ${leaving ? "is-leaving" : ""}`} onSubmit={submit} noValidate aria-busy={busy}>
+        <form className="login-form" onSubmit={submit} noValidate aria-busy={busy}>
         <div className="login-head">
           <h1 className="login-title" id="login-title">
-            {t("login.title")}
+            {t("login.heading")}
           </h1>
           <p className="login-sub">{t("login.sub")}</p>
         </div>
 
         {hasPassword && (
-          <div className="login-tabs" role="group" aria-label={t("login.how")}>
-            <button type="button" aria-pressed={mode === "password"} onClick={() => switchTo("password")}>
-              <Icon name="key" size={16} />
-              {t("login.tabPassword")}
-            </button>
-            <button type="button" aria-pressed={mode === "link"} onClick={() => switchTo("link")}>
-              <Icon name="link" size={16} />
-              {t("login.tabLink")}
-            </button>
-          </div>
+          <Seg
+            label={t("login.how")}
+            value={mode}
+            options={[
+              ["password", t("login.tabPassword")],
+              ["link", t("login.tabLink")],
+            ]}
+            onChange={switchTo}
+          />
         )}
 
         <div key={`${mode}-${shake}`} className={`login-field ${shake ? "shake" : ""}`}>
@@ -175,7 +164,6 @@ export function Login({
             {mode === "password" ? t("login.password") : t("login.linkLabel")}
           </label>
           <div className="login-input" dir={mode === "link" ? "ltr" : undefined}>
-            <Icon name={mode === "password" ? "key" : "link"} size={18} />
             {mode === "password" ? (
               <input
                 ref={input}
@@ -211,12 +199,14 @@ export function Login({
                 onChange={(e) => {
                   setLinkText(e.target.value);
                   setError("");
+                  // A whole link pasted in needs no button.
+                  if (!busy && !leaving && linkText === "" && tokenIn(e.target.value)) void signInWithLink(e.target.value);
                 }}
               />
             )}
             {mode === "password" && (
               <button className="icon-btn" type="button" aria-label={t(shown ? "login.hide" : "login.show")} aria-pressed={shown} onClick={() => setShown((v) => !v)}>
-                <Icon name={shown ? "eyeOff" : "eye"} size={18} />
+                <Icon name={shown ? "eyeOff" : "eye"} size={20} />
               </button>
             )}
           </div>
@@ -229,17 +219,34 @@ export function Login({
         </div>
 
         <button className={`btn btn-primary btn-block ${busy ? "is-busy" : ""}`} type="submit" disabled={busy || leaving}>
-          <span className="shine" />
           {busy && <span className="spinner" aria-hidden="true" />}
           <span>{busy ? t(mode === "link" ? "login.checking" : "login.signing") : t("login.enter")}</span>
         </button>
 
-        <p className="login-foot">
-          <span>{t("login.foot")}</span>
-          <code dir="ltr">kariz-manager panel link</code>
-        </p>
+        {mode === "link" && (
+          <div className="login-foot">
+            <p>{t("login.foot")}</p>
+            <button
+              type="button"
+              className={`login-cmd ${copied ? "done" : ""}`}
+              dir="ltr"
+              aria-label={t("copy.label", { what: t("login.cmd"), value: LINK_COMMAND })}
+              onClick={() =>
+                void copyText(LINK_COMMAND).then((ok) => {
+                  setCopied(ok);
+                  if (ok) setTimeout(() => setCopied(false), 1600);
+                })
+              }
+            >
+              <span>{LINK_COMMAND}</span>
+              <Icon name={copied ? "check" : "copy"} size={18} />
+            </button>
+          </div>
+        )}
+        </form>
         <Copyright />
-      </form>
+      </div>
+      <Well theme={theme} low={still} wrong={shake} />
     </section>
   );
 }

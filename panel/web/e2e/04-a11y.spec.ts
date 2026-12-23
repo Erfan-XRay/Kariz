@@ -62,6 +62,7 @@ test("the dialogs pass axe and keep the keyboard inside", async ({ page }) => {
   await page.locator(".page-band .btn-primary").click();
   await expect(page.locator(".dialog")).toBeVisible();
   await scan(page, "the add-server dialog", ".dialog");
+  await page.getByRole("button", { name: /^Change/ }).click();
   await page.locator(".join-way").nth(1).click();
   await expect(page.locator("#add-ip")).toBeVisible();
   await scan(page, "the add-server dialog, over GRE", ".dialog");
@@ -109,13 +110,16 @@ test("the dialogs pass axe and keep the keyboard inside", async ({ page }) => {
   await page.keyboard.press("Escape");
 });
 
-test("the wizard passes axe on every step", async ({ page }) => {
-  await signIn(page);
-  await goTo(page, "servers");
-  // the wizard needs two servers, so this looks at its first step through the page's own
-  // button when there is one, and otherwise at the empty state
-  await goTo(page, "tunnels");
-  await scan(page, "the tunnels page");
+test("every part of the settings and the phone's More sheet pass axe", async ({ page }) => {
+  await signIn(page, { theme: "dawn" });
+  await goTo(page, "settings");
+  for (let i = 0; i < 6; i++) {
+    await page.locator(".settings-nav button").nth(i).click();
+    await scan(page, `part ${i + 1} of the settings`);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.locator(".rail-more").click();
+  await scan(page, "the More sheet", ".dialog");
 });
 
 test("everything can be reached with the keyboard, and moving parts stop when asked", async ({ page }) => {

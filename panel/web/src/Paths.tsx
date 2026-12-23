@@ -11,7 +11,7 @@ import { Icon } from "./ui";
 export const MAX_PATHS = 4;
 
 /** The addresses of a Smart tunnel, the preferred one first: none empty, none twice. */
-export const pathsOf = (first: string, others: string[]): string[] => [...new Set([first, ...others].map((x) => x.trim().replace(/^[(.*)]$/, "$1")).filter(Boolean))];
+export const pathsOf = (first: string, others: string[]): string[] => [...new Set([first, ...others].map((x) => x.trim().replace(/^\[(.*)\]$/, "$1")).filter(Boolean))];
 
 /** An address as it was typed, cleaned: an IPv4 or IPv6 one, or a host name, with no port; null for anything else. */
 export function cleanHost(text: string): string | null {

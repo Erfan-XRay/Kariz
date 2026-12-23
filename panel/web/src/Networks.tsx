@@ -615,23 +615,10 @@ export function NetworksPage({ servers, onChanged, onOpenTunnel }: { servers: Se
         </div>
         <div className="grow" />
         <button className="btn btn-primary btn-sm" type="button" onClick={() => setDialog("new")}>
-          <span className="shine" />
           <Icon name="plus" size={18} />
           {t("net.new")}
         </button>
       </div>
-
-      <Card title={t("net.addresses")} sub={t("net.addressesHint")}>
-        <ul className="addr-list">
-          {servers.map((s) => (
-            <Fragment key={s.id}>
-              <AddressRow key={`${s.id}-${s.addr ?? ""}`} server={s} onSaved={onChanged} />
-              {/* its IPv6 address, for links over IPv6, right under it */}
-              {show6 && <AddressRow key={`${s.id}-6-${s.addr6 ?? ""}`} server={s} onSaved={onChanged} v6 />}
-            </Fragment>
-          ))}
-        </ul>
-      </Card>
 
       {networks.length === 0 && (
         <div className="card">
@@ -725,17 +712,29 @@ export function NetworksPage({ servers, onChanged, onOpenTunnel }: { servers: Se
               </table>
             )}
             <div className="net-actions">
-              <button className="btn btn-primary btn-sm" type="button" onClick={() => setDialog({ add: n })}>
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => setDialog({ add: n })}>
                 <Icon name="plus" size={18} />
                 {t("net.add")}
               </button>
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => setDoomed({ network: n, links: mine })}>
+              <button className="btn btn-quiet btn-sm" type="button" onClick={() => setDoomed({ network: n, links: mine })}>
                 {mine.length ? t("net.delNet", { n: num(mine.length) }) : t("tun.delete")}
               </button>
             </div>
           </Card>
         );
       })}
+      <Card title={t("net.addresses")} sub={t("net.addressesHint")}>
+        <ul className="addr-list">
+          {servers.map((s) => (
+            <Fragment key={s.id}>
+              <AddressRow key={`${s.id}-${s.addr ?? ""}`} server={s} onSaved={onChanged} />
+              {/* its IPv6 address, for links over IPv6, right under it */}
+              {show6 && <AddressRow key={`${s.id}-6-${s.addr6 ?? ""}`} server={s} onSaved={onChanged} v6 />}
+            </Fragment>
+          ))}
+        </ul>
+      </Card>
+
       <div className="banner info net-honest">
         <Icon name="info" size={18} />
         <span>
