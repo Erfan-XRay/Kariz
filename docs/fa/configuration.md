@@ -20,7 +20,7 @@
 
 | کلید | مقدارها | پیش‌فرض | یادداشت |
 |---|---|---|---|
-| `transport` | `tcp`، `tcpmux`، `ws`، `wss`، `quic`، `kcp`، `paqet`، `auto` | `tcp` | روی هر دو سمت یکسان. `auto` در پنل اسمش *Smart* است. [ترنسپورت‌ها](transports.md) را ببینید. |
+| `transport` | `tcp`، `tcpmux`، `ws`، `wss`، `quic`، `kcp`، `paqet`، `auto` | `tcp` | روی هر دو سمت یکسان. `auto` در پنل اسمش *smart* است. [ترنسپورت‌ها](transports.md) را ببینید. |
 | `listen` | `host:port` | | سمت شنونده: ورودی در حالت reverse، خروجی در حالت direct. |
 | `remote` | `host:port` | | سمت وصل‌شونده: آدرس سمت دیگر (یا یک edge از CDN). در هر تلاش دوباره resolve می‌شود. |
 | `fallback_remotes` | تا ۳ ‏`host:port` | هیچ | سمت وصل‌شوندهٔ `auto`: نشانی‌های دیگر همان سرور، به ترتیبی که بعد از `remote` امتحان می‌شوند ([بیش از یک نشانی](transports.md#بیش-از-یک-نشانی)). از 3.0. |

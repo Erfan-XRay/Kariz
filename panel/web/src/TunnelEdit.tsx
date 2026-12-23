@@ -65,7 +65,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
   const [listenHost, setListenHost] = useState("0.0.0.0");
   const [listenPort, setListenPort] = useState("");
   const [dialHost, setDialHost] = useState("");
-  // The addresses a Smart tunnel tries after `dialHost`, in order.
+  // The addresses a smart tunnel tries after `dialHost`, in order.
   const [others, setOthers] = useState<string[]>([]);
   const [wsPath, setWsPath] = useState("/");
   const [wsHost, setWsHost] = useState("");

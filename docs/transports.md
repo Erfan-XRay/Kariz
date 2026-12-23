@@ -153,9 +153,9 @@ address of the server) or which WebSocket *Host* it sends. A certificate checked
 name is refused, and the listening side logs `received fatal alert: BadCertificate`; in a config
 written by hand, set `tls.sni` to the certificate's domain or address.
 
-## Smart (`auto`)
+## smart (`auto`)
 
-`transport = "auto"`, *Smart* in the panel, is for networks where you do not know which way gets
+`transport = "auto"`, *smart* in the panel, is for networks where you do not know which way gets
 through, or where a way that worked stops working. The listening side opens all of these at once:
 
 | Transport | Port |

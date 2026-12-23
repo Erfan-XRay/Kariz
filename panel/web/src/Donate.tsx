@@ -9,7 +9,6 @@ import { useApp } from "./store";
 import { Card, Dialog, Icon, Seg } from "./ui";
 
 const ISSUES = "https://github.com/Erfan-XRay/Kariz/issues";
-const HIDDEN = "kariz.goalHidden";
 const VERSION = "kariz.version";
 
 /** A version like 3.0.0-beta.2 keeps its order inside a Persian sentence. */
@@ -29,7 +28,7 @@ function store(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {
-    // storage may be blocked; the card just comes back
+    // storage may be blocked; then the word after an update is not said
   }
 }
 
@@ -62,7 +61,7 @@ export function useGoalAfterUpdate(current: string | undefined, goal: Goal | nul
     const before = stored(VERSION);
     if (before === current) return;
     // Without a goal nothing is said, now or later.
-    if (before && goal && stored(HIDDEN) !== goal.version) toast(t("don.after", { v: ltr(current), next: goal.version }));
+    if (before && goal) toast(t("don.after", { v: ltr(current), next: goal.version }));
     if (!before || goal !== undefined) store(VERSION, current);
   }, [current, goal]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -99,11 +98,9 @@ function Channel({ goal }: { goal: Goal }) {
   );
 }
 
-/** The card at the foot of the menu, on a wide screen. Closing it hides this goal, not the next. */
+/** The card at the foot of the menu, there as long as the goal is. A phone has it under More. */
 export function GoalCard({ goal, onOpen }: { goal: Goal; onOpen: () => void }) {
   const { t } = useApp();
-  const [hidden, setHidden] = useState(() => stored(HIDDEN));
-  if (hidden === goal.version) return null;
   return (
     <div className="goal-card">
       <button type="button" className="goal-open" onClick={onOpen}>
@@ -114,23 +111,11 @@ export function GoalCard({ goal, onOpen }: { goal: Goal; onOpen: () => void }) {
           <Icon name="chevron" size={14} />
         </span>
       </button>
-      <button
-        type="button"
-        className="goal-x"
-        aria-label={t("don.hide")}
-        title={t("don.hide")}
-        onClick={() => {
-          store(HIDDEN, goal.version);
-          setHidden(goal.version);
-        }}
-      >
-        <Icon name="x" size={14} />
-      </button>
     </div>
   );
 }
 
-/** Settings > Updates: always there, also when the card is hidden. */
+/** Settings > Updates: there with or without a goal. */
 export function DonateSection({ goal, onOpen }: { goal: Goal | null; onOpen: () => void }) {
   const { t } = useApp();
   return (

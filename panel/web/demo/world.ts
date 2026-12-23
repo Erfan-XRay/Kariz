@@ -98,7 +98,7 @@ export interface Tunnel {
   upAt: number;
   downAt: number;
   created: number;
-  /** A Smart tunnel: the transport it has settled on. */
+  /** A smart tunnel: the transport it has settled on. */
   via: string | null;
 }
 

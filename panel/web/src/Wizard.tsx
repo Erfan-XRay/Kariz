@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api, isPrivatePath } from "./api";
 import type { CheckReply, ForwardSpec, PairRequest, ServerInfo } from "./api";
+import { Desert } from "./Desert";
 import { useApp } from "./store";
 import { Dialog, Icon, Seg, useFocusTrap } from "./ui";
 import { Checklist, opError, useOp } from "./ops";
@@ -121,7 +122,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   // only and never over a private network: every IPv4 address.
   const [netId, setNetId] = useState("");
   const paqet = transport === "paqet";
-  // A Smart tunnel can have more addresses to dial: the ones after `dialHost`, in order.
+  // A smart tunnel can have more addresses to dial: the ones after `dialHost`, in order.
   const [others, setOthers] = useState<string[]>([]);
   const smart = transport === "auto" && !netId;
   const paths = smart ? pathsOf(dialHost, others) : [dialHost];
@@ -433,6 +434,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
         void go(step + 1);
       }}
     >
+      <Desert mood="soft" />
       <div className="wz-top">
         <h2>{t("wz.titleNew")}</h2>
         <ol className="steps" aria-label={t("wz.steps")}>
