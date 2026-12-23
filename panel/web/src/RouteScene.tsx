@@ -35,7 +35,7 @@ export function RouteScene({ tunnel }: { tunnel: Tunnel }) {
       ctx.clearRect(0, 0, W, H);
       const g = ctx.createLinearGradient(0, yH, 0, H);
       g.addColorStop(0, P.earth);
-      g.addColorStop(1, P.bg);
+      g.addColorStop(1, P.night ? "#100d0d" : "#ceb399");
       ctx.fillStyle = g;
       ctx.fillRect(0, yH, W, H - yH);
       ctx.strokeStyle = rgba(P.gold, 0.5);
@@ -62,7 +62,7 @@ export function RouteScene({ tunnel }: { tunnel: Tunnel }) {
         }
         ctx.stroke();
       };
-      stroke(0, 1, 18, P.night ? "#06121f" : "#cdb489");
+      stroke(0, 1, 18, P.bed);
       const reach = tn.state === "down" ? 0.55 : tn.state === "off" ? 0 : 1;
       if (reach > 0) {
         const wg = ctx.createLinearGradient(x0, 0, x1, 0);

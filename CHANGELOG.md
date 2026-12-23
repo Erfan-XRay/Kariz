@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **A new look for the whole panel, from the sign-in page on.** The same qanat, drawn calmer: signing
+  in looks down a well, and inside you work in its cross-section. Night and Dawn both have new colours,
+  every text is at least 4.5:1 on what it sits on, and movement is short and light on weak devices.
+- **The tunnel wizard has four steps instead of five** (Servers, Ports, Connection, Build). With two
+  servers both are picked for you, the address and port are filled in and stay on one line until you
+  change them, each transport says what it is good for, a drawing shows the tunnel as it takes shape,
+  steps you have been through open again with a click, and leaving with answers filled in asks first.
+- **Adding a server is a name and one command.** The other ways to join, the agents port and the link
+  transport are a click away, and a code that has run out offers another.
+- **The Map says how things are in one sentence**, with what needs a hand above it, and the menu shows
+  how many servers and tunnels need attention on every page.
+- **On a phone** the pages are in a bar at the bottom with *More* for the rest, dialogs come up from
+  the bottom, and the settings are a list with one part at a time. Each part has its own address
+  (`#/settings/upd`).
+- **Pasting a whole sign-in link** in the sign-in page signs you in at once.
 - **The `auto` transport is now *Smart* in the panel.** It is the same transport: `transport =
   "auto"` stays in the config file, and tunnels you have need no change.
 - **A Smart tunnel can have several addresses, in your order.** Put the server's IPv6, its IPv4 and

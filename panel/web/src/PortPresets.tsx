@@ -19,7 +19,7 @@ const PROTOCOL_LABEL = { udp: "UDP", tcp: "TCP", "tcp+udp": "TCP+UDP" } as const
 const same = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
 
 /** Transports that carry a packet without waiting for an earlier lost one. */
-const DATAGRAM = ["quic", "kcp", "paqet", "auto"];
+export const DATAGRAM = ["quic", "kcp", "paqet", "auto"];
 
 /**
  * One-click port sets for VPNs (IKEv2, L2TP/IPsec, L2TP, WireGuard, OpenVPN, OpenConnect) under the

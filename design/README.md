@@ -2,6 +2,12 @@
 
 The visual language of the web panel: "Kariz at night". This document is the reference for
 building it.
+
+> The panel was rebuilt since: its own tokens are in
+> [panel/web/src/tokens.css](../panel/web/src/tokens.css), calmer in colour and with no gold outlines.
+> The metaphor (1), the type (3) and the rules for status and contrast still hold for it; the colours
+> below are those of the docs site and the prototype.
+
 The tokens are in [tokens.css](tokens.css); the interactive prototype is in
 [prototype/](prototype/).
 

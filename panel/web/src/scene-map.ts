@@ -142,28 +142,18 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
     const rtl = opts.rtl();
     ctx.clearRect(0, 0, W, H);
 
-    // Sky.
-    const sky = ctx.createLinearGradient(0, 0, 0, g.yH);
-    sky.addColorStop(0, P.bg);
-    sky.addColorStop(1, P.s1);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, g.yH);
-    const gx = W * (rtl ? 0.25 : 0.75);
-    const glow = ctx.createRadialGradient(gx, g.yH, 0, gx, g.yH, W * 0.5);
-    glow.addColorStop(0, rgba(P.gold, P.night ? 0.12 : 0.22));
-    glow.addColorStop(1, rgba(P.gold, 0));
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, g.yH);
+    // The sky is the card itself; at night a few stars.
     for (const s of g.stars) {
-      const a = (P.night ? 0.7 : 0.2) * s.z * (still ? 0.8 : 0.6 + 0.4 * Math.sin(time * 1.3 + s.ph));
-      ctx.fillStyle = P.night ? `rgba(233,240,255,${a})` : rgba(P.gold, a);
+      if (!P.night) break;
+      const a = 0.55 * s.z * (still ? 0.8 : 0.6 + 0.4 * Math.sin(time * 1.3 + s.ph));
+      ctx.fillStyle = `rgba(233,240,255,${a})`;
       ctx.fillRect(s.x, s.y, s.z * 1.6, s.z * 1.6);
     }
 
     // Earth.
     const earth = ctx.createLinearGradient(0, g.yH, 0, H);
     earth.addColorStop(0, P.earth);
-    earth.addColorStop(1, P.night ? P.skyTop : P.s2);
+    earth.addColorStop(1, P.night ? "#100d0d" : "#ceb399");
     ctx.fillStyle = earth;
     ctx.fillRect(0, g.yH, W, H - g.yH);
     ctx.fillStyle = rgba(P.gold, P.night ? 0.07 : 0.12);
@@ -202,7 +192,7 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
         }
       };
       ctx.lineWidth = g.narrow ? 12 : 16;
-      ctx.strokeStyle = P.night ? "#06121f" : "#cdb489";
+      ctx.strokeStyle = P.bed;
       path(0, 1);
       ctx.stroke();
       if (t.st === "off" || now2 < 1) {
@@ -299,13 +289,15 @@ export function startMap(canvas: HTMLCanvasElement, opts: MapOptions): () => voi
       const x = clamp(p.x - w / 2, 6, W - w - 6);
       const y = p.y - (g.narrow ? 13 : 17);
       const lit = hover?.kind === "tunnel" && hover.id === t.id;
-      ctx.fillStyle = rgba(P.night ? P.skyTop : "#fffaf1", P.night ? 0.88 : 0.94);
+      ctx.fillStyle = rgba(P.night ? P.s1 : "#ffffff", 0.94);
       ctx.beginPath();
       ctx.roundRect(x, y - h / 2, w, h, h / 2);
       ctx.fill();
-      ctx.strokeStyle = t.st === "down" ? rgba(P.danger, 0.65) : t.st === "up" ? rgba(P.water, lit ? 0.9 : 0.4) : rgba(P.gold, lit ? 0.7 : 0.25);
-      ctx.lineWidth = lit ? 1.5 : 1;
-      ctx.stroke();
+      if (lit) {
+        ctx.strokeStyle = t.st === "down" ? P.danger : t.st === "up" ? P.water : P.text3;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       // the state dot, then the two parts in reading order
       const dotX = rtl ? x + w - padX - 2 : x + padX + 2;
       ctx.fillStyle = t.st === "up" ? P.water : t.st === "down" ? P.danger : P.text3;

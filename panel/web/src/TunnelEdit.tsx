@@ -488,7 +488,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
                 <label htmlFor="te-port">{t("wz.port", { server: serverName(acceptor) })}</label>
                 <input className="text mono" id="te-port" dir="ltr" inputMode="numeric" value={listenPort} onChange={(e) => setListenPort(e.target.value.trim())} />
                 {transport === "auto" && <span className="help">{t("wz.autoPorts", { server: serverName(acceptor), tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>}
-                {(transport === "quic" || transport === "kcp") && <span className="help">{t("wz.portUdp")}</span>}
+                {transport !== "auto" && !netId && <span className="help">{t(transport === "quic" || transport === "kcp" ? "wz.openUdp" : "wz.openTcp", { server: serverName(acceptor), port: listenPort })}</span>}
               </div>
               {!smart && (
                 <div className="field" hidden={!!netId}>
@@ -504,7 +504,6 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
                       ))}
                     </span>
                   )}
-                  {mode === "direct" && <span className="help">{t("wz.directHelp", { server: serverName(acceptor), port: listenPort })}</span>}
                 </div>
               )}
             </div>
@@ -683,7 +682,6 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
             )}
             {!opId && (
               <button className="btn btn-primary" type="button" disabled={!dirty} onClick={() => void save()}>
-                <span className="shine" />
                 {t("wz.save")}
               </button>
             )}

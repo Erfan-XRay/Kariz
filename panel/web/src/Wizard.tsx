@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api, isPrivatePath } from "./api";
 import type { CheckReply, ForwardSpec, PairRequest, ServerInfo } from "./api";
 import { useApp } from "./store";
-import { Icon, Seg, useFocusTrap } from "./ui";
+import { Dialog, Icon, Seg, useFocusTrap } from "./ui";
 import { Checklist, opError, useOp } from "./ops";
 import { useNetworks } from "./Networks";
 import { GreChoice, linkBetween } from "./GreChoice";
@@ -20,7 +21,7 @@ import { Choice, More, noteOf, pairOf } from "./Choice";
 import { BenchPanel, benchLabel, isV6 } from "./Benchmark";
 import type { BenchChoice } from "./Benchmark";
 import { MUX_OPTIONAL, TRANSPORTS, hostPort, joinTransport, transportLabel, transportName } from "./transport";
-import { PortPresets } from "./PortPresets";
+import { DATAGRAM, PortPresets } from "./PortPresets";
 import { Paths, pathsOf } from "./Paths";
 import { FIRST_TUNNEL_PORT, firstTunnelPort, freeTunnelPort, hostOf, portOf, portsInUse } from "./ports";
 
@@ -73,21 +74,40 @@ export function addressesOf(s: ServerInfo): string[] {
 
 export { hostOf, portOf };
 
+/** The transports most people need, each by what it is good for, and under them the special ones. */
+const COMMON = ["tcp", "auto", "kcp"];
+
+/** The last step: read it over, then build. */
+const LAST = 3;
+
+/** The server most of the tunnels enter at, else the panel's own, else the first: a guess to start from. */
+function likelyEntry(online: ServerInfo[]): string {
+  const entries = (s: ServerInfo) => s.tunnels.filter((x) => (x.forwards ?? []).length > 0).length;
+  const best = [...online].sort((a, b) => entries(b) - entries(a) || +b.local - +a.local)[0];
+  return best?.id ?? "";
+}
+
 export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: () => void }) {
   const { t, num, lang, toast } = useApp();
   const online = servers.filter((s) => s.online);
   const [on, setOn] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useFocusTrap(box);
   const [step, setStep] = useState(0);
+  // The furthest step seen: any step up to it opens with a click on its number.
+  const [seen, setSeen] = useState(0);
   const [back, setBack] = useState(false);
+  // "Next" was pressed on a step with something wrong: what is wrong is shown until it is put right.
+  const [tried, setTried] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [name, setName] = useState("");
   // The name follows the two servers picked (tehran-frankfurt) until one is typed.
   const [nameTouched, setNameTouched] = useState(false);
-  // Which field the error of the first step is about, to show it there.
-  const [errAt, setErrAt] = useState<"name" | "servers" | null>(null);
-  const [entry, setEntry] = useState("");
-  const [exit, setExit] = useState("");
+  // With only two servers there is nothing to choose: both are filled in, and one button swaps them.
+  const [entry, setEntry] = useState(() => (online.length === 2 ? likelyEntry(online) : ""));
+  const [exit, setExit] = useState(() => (online.length === 2 ? (online.find((s) => s.id !== likelyEntry(online))?.id ?? "") : ""));
   const [mode, setMode] = useState("reverse");
   const [transport, setTransport] = useState<string>("tcp");
   const [muxOn, setMuxOn] = useState(true);
@@ -117,8 +137,10 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const [encAck, setEncAck] = useState(false);
   // Sealed QUIC (obfs) is on unless it is turned off: it is what makes QUIC work where it is filtered.
   const [obfs, setObfs] = useState(true);
-  // Once the address to dial is typed (or loaded from the tunnel), it is not guessed again.
-  const [dialTouched, setDialTouched] = useState(false);
+  // The server whose address was typed: it is not guessed again until another server accepts the connections.
+  const [dialFor, setDialFor] = useState("");
+  // The address and port are filled in, and shown as one line until they are to be changed.
+  const [where, setWhere] = useState(false);
   const [ports, setPorts] = useState("");
   const [protocol, setProtocol] = useState("tcp");
   const [target, setTarget] = useState("127.0.0.1");
@@ -141,22 +163,20 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const takenNames = useMemo(() => new Set(servers.flatMap((s) => s.tunnels.map((x) => x.name))), [servers]);
   useEffect(() => {
     if (nameTouched || !entry || !exit) return;
-    const guess = suggestName(serverName(entry), serverName(exit));
-    if (!NAME.test(guess)) return;
+    const base = suggestName(serverName(entry), serverName(exit));
+    if (!NAME.test(base)) return;
+    // a second tunnel between the same two is "-2", and so on
+    let guess = base;
+    for (let n = 2; takenNames.has(guess); n++) guess = `${base.slice(0, 31 - String(n).length)}-${n}`;
     setName(guess);
-    // An error about an empty name goes once the name is filled in for it.
-    if (errAt === "name") {
-      setErrAt(null);
-      setError("");
-    }
   }, [entry, exit, nameTouched]); // eslint-disable-line react-hooks/exhaustive-deps
-  // An error about the servers goes once both are picked.
-  useEffect(() => {
-    if (errAt === "servers" && entry && exit && entry !== exit) {
-      setErrAt(null);
-      setError("");
-    }
-  }, [entry, exit]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Picks a side's server; the one that is on the other side now changes places with it. */
+  const pick = (side: "entry" | "exit", id: string) => {
+    const [mine, other, setMine, setOther] = side === "entry" ? ([entry, exit, setEntry, setExit] as const) : ([exit, entry, setExit, setEntry] as const);
+    if (id === other) setOther(mine);
+    setMine(id);
+  };
 
   // A benchmark result chosen: its direction, transport (with mux, as the benchmark measured it), the private
   // network of a GRE path, and the IPv6 address of an IPv6 path (or back to the IPv4 one from an IPv6 address).
@@ -165,9 +185,10 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     setTransport(c.transport === "tcpmux" ? "tcp" : c.transport);
     setMuxOn(true);
     setNetId(c.network ?? "");
+    setTried(false);
     if (c.host && (c.path === "ipv6" || isV6(dialHost))) {
       setDialHost(c.host);
-      setDialTouched(true);
+      setDialFor(c.mode === "reverse" ? entry : exit);
     }
     if (c.sni) setSni(c.sni);
     toast(t("bench.applied", { t: benchLabel(c.transport), mode: t(`bench.mode.${c.mode}`) }), "ok");
@@ -186,9 +207,8 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const acceptorServer = servers.find((s) => s.id === acceptor);
   const addrChoices = acceptorServer ? addressesOf(acceptorServer) : [];
   useEffect(() => {
-    if (dialTouched || !acceptorServer) return;
-    const guess = addrChoices[0];
-    if (guess) setDialHost(guess);
+    if (!acceptorServer || dialFor === acceptor) return;
+    setDialHost(addrChoices[0] ?? "");
   }, [acceptor, servers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The other addresses were the accepting server's: another one starts without them.
@@ -252,42 +272,46 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
       if (!NAME.test(name)) return t("wz.nameBad");
       if (takenNames.has(name)) return t("wz.nameTaken");
     }
+    if (s === 1) {
+      if (parsed.bad !== undefined) return parsed.bad ? t("wz.badPorts", { bit: parsed.bad }) : t("wz.portsEmpty");
+      if (perIpOf(perIp).bad) return t("perip.bad");
+      if (protocol.includes("udp") && udpFlowsOf(udpFlows).bad) return t("udpflows.bad");
+    }
     if (s === 2) {
       if (!/^\d{1,5}$/.test(listenPort) || +listenPort < 1 || +listenPort > 65535) return t("wz.port", { server: serverName(acceptor) });
       if (!dialHost.trim() && !netId) return t("wz.dial", { server: serverName(acceptor), other: serverName(dialer) });
       if (paqet && isV6(dialHost)) return t("paqet.ip");
       if (isWs && !wsPath.startsWith("/")) return t("wz.wsPath");
       if (transport === "wss" && !tlsReady(tls)) return t(tls.mode === "own" ? "tls.needOwn" : "tls.needCert");
-    }
-    if (s === 1 && !cipherReady(enc, transport, encAck)) return t("enc.needAck");
-    if (s === 1 && muxToSpec(mux).bad) return t(`mux.${muxToSpec(mux).bad}`) + ": " + t("mux.badValue");
-    if (s === 1 && transport === "paqet") {
-      const bad = kcpToSpec(kcp, profile).bad;
+      if (!cipherReady(enc, transport, encAck)) return t("enc.needAck");
+      if (muxToSpec(mux).bad) return t(`mux.${muxToSpec(mux).bad}`) + ": " + t("mux.badValue");
+      const bad = transport === "paqet" ? kcpToSpec(kcp, profile).bad : undefined;
       if (bad) return t(`kcp.bad.${bad}`);
     }
-    if (s === 3 && parsed.bad !== undefined) return parsed.bad ? t("wz.badPorts", { bit: parsed.bad }) : t("wz.ports");
-    if (s === 3 && perIpOf(perIp).bad) return t("perip.bad");
-    if (s === 3 && protocol.includes("udp") && udpFlowsOf(udpFlows).bad) return t("udpflows.bad");
     return "";
   };
+  const why = tried ? problem(step) : "";
+  // The first step's error belongs to the servers or to the name.
+  const atName = step === 0 && !!why && !!entry && !!exit && entry !== exit;
+  const addressOff = !netId && (!dialHost.trim() || (paqet && isV6(dialHost)));
 
   const go = async (to: number) => {
     setError("");
-    setErrAt(null);
-    if (to > step) {
-      const p = problem(step);
-      if (p) {
-        if (step === 0) {
-          const at = !entry || !exit || entry === exit ? "servers" : "name";
-          setErrAt(at);
-          if (at === "name") document.getElementById("wz-name")?.focus();
-        }
-        return setError(p);
-      }
+    // On the way forward every step has to be right; the first that is not is the one shown.
+    for (let s = step; s < to; s++) {
+      if (!problem(s)) continue;
+      setTried(true);
+      if (s === 0 && entry && exit) requestAnimationFrame(() => document.getElementById("wz-name")?.focus());
+      if (s === 2 && (addressOff || !/^\d{1,5}$/.test(listenPort))) setWhere(true);
+      if (s === step) return;
+      to = s;
     }
+    if (to === step) return;
+    if (!problem(to)) setTried(false);
     setBack(to < step);
     setStep(to);
-    if (to === 4 && !opId) {
+    setSeen(Math.max(seen, to));
+    if (to === LAST && !opId) {
       setChecking(true);
       setCheck(null);
       try {
@@ -299,6 +323,18 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
       }
     }
   };
+
+  // A new step starts from its top, with its question read out.
+  useEffect(() => {
+    body.current?.scrollTo(0, 0);
+    const ports = step === 1 && matchMedia("(pointer: fine)").matches ? document.getElementById("wz-ports") : null;
+    (ports ?? heading.current)?.focus({ preventScroll: true });
+  }, [step]);
+
+  // No address is known for the server: the field to type it in is open from the start, and stays open.
+  useEffect(() => {
+    if (step === 2 && addressOff) setWhere(true);
+  }, [step, addressOff]);
 
   const conflict = (c: CheckReply | undefined, id: string) => {
     if (!c || c.ok) return "";
@@ -318,8 +354,25 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   };
 
   const running = !!opId && (!op || op.state === "running");
-  const labels = [t("wz.s1"), t("wz.s2"), t("wz.s3"), t("wz.s4"), t("wz.s5")];
+  const labels = [t("wz.s1"), t("wz.s2"), t("wz.s3"), t("wz.s4")];
   const dir = lang === "fa" ? -1 : 1;
+
+  // Closing it throws the answers away: asked first, once there are some.
+  const leave = () => {
+    if (running) return;
+    if (opId || (step === 0 && !ports && !nameTouched)) return onClose();
+    setLeaving(true);
+  };
+  const leaveNow = useRef(leave);
+  leaveNow.current = leave;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".dialog-backdrop[role=dialog], .menu-list")) return;
+      leaveNow.current();
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
 
   // What the folded groups of each step hold now, on the line that stands for them.
   const muxShown = muxOn || !MUX_OPTIONAL.includes(transport);
@@ -346,6 +399,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     ],
     [isWs && t("wz.wsPath"), isWs && t("wz.wsHost"), selfSigned && t("wz.sni"), plainTcp && t("wz.pool")],
   );
+  const connNote = noteOf([kindNote, isWs && wsPath !== "/" && whereNote], []);
   const portsNote = noteOf(
     [
       perIp && pairOf(t("perip.title"), perIp),
@@ -355,85 +409,191 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     [t("perip.title"), udpPorts && t("udpflows.title"), protocol !== "udp" && t("proxy.short")],
   );
 
+  const err = why || error;
+  const done = op?.state === "done";
+  const failed = op?.state === "failed";
+  const address = netId ? (greAddr ? `${greAddr}:${listenPort}` : "") : paths.map((h) => hostPort(h, listenPort)).join(" → ");
+  const settled = [!!entry && !!exit, step > 1 || (step === 1 && parsed.bad === undefined), step > 2].filter(Boolean).length;
+  const route = entry && exit ? [serverName(entry), serverName(exit)] : null;
+  const sketch = <Sketch entry={entry && serverName(entry)} exit={exit && serverName(exit)} level={done ? 1 : failed ? 0.4 : opId ? 0.9 : settled * 0.25} />;
+
   return createPortal(
-    <div ref={box} className={`wizard ${on ? "is-on" : ""}`} role="dialog" aria-modal="true" aria-label={t("wz.titleNew")}>
+    <div
+      ref={box}
+      className={`wizard ${on ? "is-on" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("wz.titleNew")}
+      onKeyDown={(e) => {
+        // Enter in a field is "Next" (a field that uses Enter itself says so by stopping it).
+        const at = e.target as HTMLElement;
+        if (e.key !== "Enter" || e.defaultPrevented || e.nativeEvent.isComposing || step >= LAST) return;
+        if (!(at instanceof HTMLInputElement) || at.type === "checkbox" || at.type === "radio" || at.closest(".tls-choice, .bench, .dialog")) return;
+        e.preventDefault();
+        void go(step + 1);
+      }}
+    >
       <div className="wz-top">
         <h2>{t("wz.titleNew")}</h2>
-        <button className="x-btn" type="button" onClick={onClose} disabled={running} aria-label={t("close")}>
-          <Icon name="x" />
-        </button>
-      </div>
-      <nav className="wz-steps" aria-label={t("tun.new")}>
-        <div className="wz-channel" />
-        <div className="wz-flow">
-          <i style={{ width: `${(step / 4) * 100}%` }} />
-        </div>
-        <ol>
+        <ol className="steps" aria-label={t("wz.steps")}>
           {labels.map((label, i) => (
-            <li key={label} className={i < step ? "done" : i === step ? "now" : ""} aria-current={i === step ? "step" : undefined} onClick={() => i < step && !running && !opId && void go(i)}>
-              <span className="mound" />
-              <span className="lbl">{label}</span>
+            <li key={label} className={opId && i < LAST ? "done" : done || i < step ? "done" : i === step ? "now" : ""}>
+              <button className="step-btn" type="button" aria-current={i === step ? "step" : undefined} disabled={i === step || i > seen || !!opId} onClick={() => void go(i)}>
+                <span className="step-n">{done || i < step ? <Icon name="check" size={16} /> : num(i + 1)}</span>
+                <span className="step-name">{label}</span>
+              </button>
             </li>
           ))}
         </ol>
-      </nav>
+        <button className="x-btn" type="button" onClick={leave} disabled={running} aria-label={t("close")}>
+          <Icon name="x" />
+        </button>
+      </div>
 
-      <div className="wz-body">
-        <div className="wz-inner">
+      <div className="wz-body" ref={body}>
+        <div className={`wz-inner ${step === LAST ? "is-alone" : ""}`}>
           <div className={`wz-step ${back ? "back" : ""}`} key={step} style={{ ["--dir" as string]: dir }}>
-            
             {step === 0 && (
               <>
-                <h3 className="wz-q">{t("wz.q1")}</h3>
-                <p className="wz-lead">{t("wz.lead1")}</p>
+                <Question head={heading} title={t("wz.q1")} lead={t("wz.lead1")} />
                 <div className="pair">
-                  <Picker label={t("wz.entry")} servers={servers} value={entry} other={exit} locked={false} onPick={setEntry} />
+                  <Picker label={t("wz.entry")} note={t("wz.entryNote")} servers={servers} value={entry} onPick={(id) => pick("entry", id)} />
                   <div className="pair-mid">
-                    <svg viewBox="0 0 90 36" aria-hidden="true">
-                      <path d="M4 18 H80" stroke="var(--water)" strokeWidth="2" strokeDasharray="4 6" fill="none" />
-                      <path d="M74 10 L86 18 L74 26" stroke="var(--water)" strokeWidth="2" fill="none" />
-                    </svg>
+                    <button className="btn btn-ghost btn-sm" type="button" disabled={!entry && !exit} onClick={() => (setEntry(exit), setExit(entry))} title={t("te.swap")}>
+                      <Icon name="arrange" size={18} />
+                      <span>{t("wz.swap")}</span>
+                    </button>
                   </div>
-                  <Picker label={t("wz.exit")} servers={servers} value={exit} other={entry} locked={false} onPick={setExit} />
+                  <Picker label={t("wz.exit")} note={t("wz.exitNote")} servers={servers} value={exit} onPick={(id) => pick("exit", id)} />
                 </div>
                 {online.length < 2 && <p className="err small">{t("tun.needTwo")}</p>}
-                {errAt === "servers" && (
+                {why && !atName && (
                   <p className="err small" role="alert">
-                    {error}
+                    {why}
                   </p>
                 )}
-                <div className="field wz-name">
-                  <label htmlFor="wz-name">{t("wz.name")}</label>
-                  <input
-                    className="text mono"
-                    id="wz-name"
-                    dir="ltr"
-                    value={name}
-                    placeholder="tehran-frankfurt"
-                    aria-invalid={errAt === "name"}
-                    aria-describedby={errAt === "name" ? "wz-err" : "wz-name-help"}
-                    onChange={(e) => {
-                      setNameTouched(e.target.value !== "");
-                      setName(e.target.value.toLowerCase());
-                      if (errAt === "name") setErrAt(null);
-                    }}
-                  />
-                  <span className="help" id="wz-name-help">
-                    {t(nameTouched || !name ? "wz.nameHelp" : "wz.nameAuto")}
-                  </span>
-                  {errAt === "name" && (
-                    <span className="err" id="wz-err" role="alert">
-                      {error}
-                    </span>
-                  )}
-                </div>
+                {(entry && exit) || nameTouched ? (
+                  <div className="field wz-name">
+                    <label htmlFor="wz-name">{t("wz.name")}</label>
+                    <input
+                      className="text mono"
+                      id="wz-name"
+                      dir="ltr"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={name}
+                      placeholder="tehran-frankfurt"
+                      aria-invalid={atName}
+                      aria-describedby={atName ? "wz-err" : "wz-name-help"}
+                      onChange={(e) => {
+                        setNameTouched(e.target.value !== "");
+                        setName(e.target.value.toLowerCase());
+                      }}
+                    />
+                    {atName ? (
+                      <span className="err" id="wz-err" role="alert">
+                        {why}
+                      </span>
+                    ) : (
+                      <span className="help" id="wz-name-help">
+                        {t(nameTouched || !name ? "wz.nameHelp" : "wz.nameAuto")}
+                      </span>
+                    )}
+                  </div>
+                ) : null}
               </>
             )}
 
             {step === 1 && (
               <>
-                <h3 className="wz-q">{t("wz.q2")}</h3>
-                <div className="wz-bench">
+                <Question head={heading} title={t("wz.q4")} lead={t("wz.lead4", { entry: serverName(entry), exit: serverName(exit) })} />
+                <div className="field wz-narrow">
+                  <label htmlFor="wz-ports">{t("wz.ports")}</label>
+                  <input
+                    className="text mono"
+                    id="wz-ports"
+                    dir="ltr"
+                    autoComplete="off"
+                    value={ports}
+                    placeholder="443, 8080-8090"
+                    aria-invalid={!!why && parsed.bad !== undefined}
+                    aria-describedby="wz-ports-help"
+                    onChange={(e) => setPorts(e.target.value)}
+                  />
+                  {why && parsed.bad !== undefined && (
+                    <span className="err" role="alert">
+                      {why}
+                    </span>
+                  )}
+                  <span className="help" id="wz-ports-help">
+                    {t("wz.portsHelp")}
+                  </span>
+                  {(parsed.forwards.length > 0 || parsed.bad) && (
+                    <div className="port-chips" aria-live="polite">
+                      {parsed.forwards.slice(0, 24).map((f) => (
+                        <span className="pchip" key={f.listen + f.target}>
+                          {portOf(f.listen)}
+                          {portOf(f.listen) !== portOf(f.target) && <small>→ {portOf(f.target)}</small>}
+                        </span>
+                      ))}
+                      {parsed.forwards.length > 24 && <span className="pchip">+{num(parsed.forwards.length - 24)}</span>}
+                      {parsed.bad && <span className="pchip bad">{parsed.bad}</span>}
+                    </div>
+                  )}
+                </div>
+                <div className="field">
+                  <span className="label">{t("wz.protocol")}</span>
+                  <Seg value={protocol} options={[["tcp", "TCP"], ["udp", "UDP"], ["tcp+udp", "TCP+UDP"]]} onChange={setProtocol} label={t("wz.protocol")} />
+                  <span className="help">{t("wz.protoHelp")}</span>
+                </div>
+                {/* What the transport does to a VPN's packets is said where the transport is chosen. */}
+                <PortPresets
+                  ports={ports}
+                  protocol={protocol}
+                  transport="auto"
+                  onPick={(p, proto) => {
+                    setPorts(p);
+                    setProtocol(proto);
+                  }}
+                />
+                <More title={t("more.title")} note={portsNote} show={!!why && parsed.bad === undefined}>
+                  <div className="more-fields wz-narrow">
+                    <div className="field">
+                      <label htmlFor="wz-target">{t("wz.targetHost")}</label>
+                      <input className="text mono" id="wz-target" dir="ltr" value={target} onChange={(e) => setTarget(e.target.value.trim())} />
+                      <span className="help">{t("wz.targetHelp", { exit: serverName(exit) })}</span>
+                    </div>
+                    <PerIpLimit id="wz-perip" value={perIp} onChange={setPerIp} />
+                    <UdpFlows id="wz-udpflows" value={udpFlows} onChange={setUdpFlows} protocol={protocol} />
+                    <ProxyProtocol value={proxy} onChange={setProxy} protocol={protocol} />
+                  </div>
+                </More>
+                {why && parsed.bad === undefined && <Wrong text={why} />}
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                <Question head={heading} title={t("wz.q2")} lead={t("wz.lead2")} />
+                <div className="field">
+                  <span className="label" id="wz-tr">
+                    {t("wz.transport")}
+                  </span>
+                  <div className="trs" role="group" aria-labelledby="wz-tr">
+                    {[...COMMON, ...TRANSPORTS.filter((x) => !COMMON.includes(x))].map((x) => (
+                      <button key={x} type="button" className={`tr ${COMMON.includes(x) ? "is-main" : ""}`} aria-pressed={transport === x} aria-labelledby={`tr-${x}`} aria-describedby={`tr-${x}-d`} onClick={() => setTransport(x)}>
+                        <b id={`tr-${x}`}>{transportName(x)}</b>
+                        <span id={`tr-${x}-d`}>{t(`wz.best.${x}`)}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="help" aria-live="polite">
+                    {t(`wz.tr.${transport}`)}
+                  </span>
+                  {udpPorts && !DATAGRAM.includes(transport) && <span className="help warn">{t("preset.transport")}</span>}
+                </div>
+                <More title={t("wz.bench")} note={t("wz.benchNote")}>
                   <BenchPanel
                     entry={entry}
                     exit={exit}
@@ -453,112 +613,113 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                     }
                     onApply={applyBench}
                   />
-                </div>
-                <div className="wz-fields">
+                </More>
+                <div className="grid-2 wz-grid">
                   <Choice label={t("wz.modeLabel")} value={mode} options={[["reverse", t("wz.mode.reverse")], ["direct", t("wz.mode.direct")]]} onChange={setMode} hint={t(`wz.mode.${mode}.d`)} />
-                  <Choice label={t("wz.transport")} mono value={transport} options={TRANSPORTS.map((x) => [x, transportName(x)])} onChange={setTransport} hint={t(`wz.tr.${transport}`)} />
                   <Choice label={t("wz.profile")} value={profile} options={PROFILES.map((p) => [p, t(`wz.pf.${p}`)])} onChange={setProfile} hint={t(`wz.pf.${profile}.d`)} />
                 </div>
-                <More title={t("more.title")} note={kindNote} show={step === 1 && !!error}>
-                  <EncryptionChoice value={enc} onChange={setEnc} transport={transport} ack={encAck} onAck={setEncAck} />
-                  {transport === "quic" && <QuicObfs value={obfs} onChange={setObfs} />}
-                  <MuxToggle transport={transport} value={muxOn} onChange={setMuxOn} />
-                  {(muxOn || !MUX_OPTIONAL.includes(transport)) && (
-                    <More title={t("mux.title")} note={muxSpec.spec ? t("mux.custom") : t("mux.fromProfile")} show={!!muxSpec.bad}>
-                      <MuxFields value={mux} onChange={setMux} profile={profile} transport={transport} />
-                    </More>
-                  )}
-                  {transport === "paqet" && (
-                    <More title={t("kcp.title")} note={kcpNote} show={step === 1 && !!error && !!kcpSpec.bad}>
-                      <KcpFields value={kcp} onChange={setKcp} profile={profile} />
-                    </More>
-                  )}
-                </More>
-              </>
-            )}
 
-            {step === 2 && (
-              <>
-                <h3 className="wz-q">{t("wz.q3")}</h3>
-                <p className="wz-lead">{t("wz.lead3", { acceptor: serverName(acceptor), dialer: serverName(dialer) })}</p>
-                <GreChoice value={netId} onChange={setNetId} networks={networks} links={links} entry={entry} exit={exit} acceptor={acceptor} port={listenPort} serverName={serverName} blocked={paqet ? t("paqet.noNetwork") : undefined} />
-                <div className="grid-2 wz-grid">
+                {!where ? (
                   <div className="field">
-                    <label htmlFor="wz-port">{t("wz.port", { server: serverName(acceptor) })}</label>
-                    <input
-                      className="text mono"
-                      id="wz-port"
-                      dir="ltr"
-                      inputMode="numeric"
-                      value={listenPort}
-                      onChange={(e) => {
-                        setPortTouched(true);
-                        setListenPort(e.target.value.trim());
-                      }}
-                    />
-                    {!portTouched && suggestedPort !== String(firstTunnelPort(transport)) && (
-                      <span className="help">{t("wz.portMoved", { first: String(firstTunnelPort(transport)), server: serverName(acceptor), port: suggestedPort })}</span>
-                    )}
-                    {transport === "auto" && <span className="help">{t("wz.autoPorts", { server: serverName(acceptor), tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>}
-                    {udp && <span className="help">{t("wz.portUdp")}</span>}
-                  </div>
-                  {!smart && (
-                    <div className="field" hidden={!!netId}>
-                      <label htmlFor="wz-dial">{t("wz.dial", { server: serverName(acceptor), other: serverName(dialer) })}</label>
-                      <input
-                        className="text mono"
-                        id="wz-dial"
-                        dir="ltr"
-                        value={dialHost}
-                        placeholder="203.0.113.5"
-                        onChange={(e) => {
-                          setDialTouched(true);
-                          setDialHost(e.target.value.trim());
-                        }}
-                      />
-                      <span className="help">{t("wz.dialHelp")}</span>
-                      {paqet && <span className="help">{t("paqet.ipv4Only")}</span>}
-                      {(paqet ? ipv4Choices : addrChoices).length > 0 && (
-                        <span className="addr-chips" aria-label={t("wz.dialSeen", { server: serverName(acceptor) })}>
-                          {(paqet ? ipv4Choices : addrChoices).map((a) => (
-                            <button
-                              key={a}
-                              type="button"
-                              className={`pchip as-btn ${a === dialHost ? "on" : ""}`}
-                              dir="ltr"
-                              onClick={() => {
-                                setDialTouched(true);
-                                setDialHost(a);
-                              }}
-                            >
-                              {a}
-                            </button>
-                          ))}
-                        </span>
-                      )}
-                      {mode === "direct" && <span className="help">{t("wz.directHelp", { server: serverName(acceptor), port: listenPort })}</span>}
+                    <span className="label">{t("wz.q3")}</span>
+                    <div className="given">
+                      <Icon name="link" size={18} />
+                      <div>
+                        <span className="label">{t("wz.lead3", { acceptor: serverName(acceptor), dialer: serverName(dialer) })}</span>
+                        <b className="mono" dir="ltr">
+                          {address || "—"}
+                        </b>
+                      </div>
+                      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setWhere(true)}>
+                        {t("wz.change")}
+                      </button>
                     </div>
-                  )}
-                </div>
-                {smart && (
-                  <Paths
-                    id="wz-path"
-                    value={paths}
-                    onChange={(list) => {
-                      setDialTouched(true);
-                      setDialHost(list[0] ?? "");
-                      setOthers(list.slice(1));
-                    }}
-                    known={addrChoices}
-                    links={links}
-                    networks={networks}
-                    entry={entry}
-                    exit={exit}
-                    acceptor={acceptor}
-                    serverName={serverName}
-                  />
+                    <PortNote />
+                  </div>
+                ) : (
+                  <fieldset className="wz-where">
+                    <legend>{t("wz.q3")}</legend>
+                    <p className="help">{t("wz.lead3", { acceptor: serverName(acceptor), dialer: serverName(dialer) })}</p>
+                    <GreChoice value={netId} onChange={setNetId} networks={networks} links={links} entry={entry} exit={exit} acceptor={acceptor} port={listenPort} serverName={serverName} blocked={paqet ? t("paqet.noNetwork") : undefined} />
+                    <div className="grid-2 wz-grid">
+                      {!smart && !netId && (
+                        <div className="field">
+                          <label htmlFor="wz-dial">{t("wz.dial", { server: serverName(acceptor), other: serverName(dialer) })}</label>
+                          <input
+                            className="text mono"
+                            id="wz-dial"
+                            dir="ltr"
+                            autoComplete="off"
+                            value={dialHost}
+                            placeholder="203.0.113.5"
+                            aria-invalid={!!why && addressOff}
+                            onChange={(e) => {
+                              setDialFor(acceptor);
+                              setDialHost(e.target.value.trim());
+                            }}
+                          />
+                          <span className="help">{t("wz.dialHelp")}</span>
+                          {paqet && <span className="help">{t("paqet.ipv4Only")}</span>}
+                          {(paqet ? ipv4Choices : addrChoices).length > 0 && (
+                            <span className="addr-chips" role="group" aria-label={t("wz.dialSeen", { server: serverName(acceptor) })}>
+                              {(paqet ? ipv4Choices : addrChoices).map((a) => (
+                                <button
+                                  key={a}
+                                  type="button"
+                                  className={`pchip as-btn ${a === dialHost ? "on" : ""}`}
+                                  aria-pressed={a === dialHost}
+                                  dir="ltr"
+                                  onClick={() => {
+                                    setDialFor(acceptor);
+                                    setDialHost(a);
+                                  }}
+                                >
+                                  {a}
+                                </button>
+                              ))}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="field">
+                        <label htmlFor="wz-port">{t("wz.port", { server: serverName(acceptor) })}</label>
+                        <input
+                          className="text mono"
+                          id="wz-port"
+                          dir="ltr"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={listenPort}
+                          aria-invalid={!!why && !/^\d{1,5}$/.test(listenPort)}
+                          onChange={(e) => {
+                            setPortTouched(true);
+                            setListenPort(e.target.value.trim());
+                          }}
+                        />
+                        <PortNote />
+                      </div>
+                    </div>
+                    {smart && (
+                      <Paths
+                        id="wz-path"
+                        value={paths}
+                        onChange={(list) => {
+                          setDialFor(acceptor);
+                          setDialHost(list[0] ?? "");
+                          setOthers(list.slice(1));
+                        }}
+                        known={addrChoices}
+                        links={links}
+                        networks={networks}
+                        entry={entry}
+                        exit={exit}
+                        acceptor={acceptor}
+                        serverName={serverName}
+                      />
+                    )}
+                    {transport === "auto" && !!netId && <p className="help">{t("paths.only")}</p>}
+                  </fieldset>
                 )}
-                {transport === "auto" && !!netId && <p className="help">{t("paths.only")}</p>}
                 {transport === "wss" && (
                   <TlsChoice
                     value={tls}
@@ -566,18 +727,18 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                     server={acceptor}
                     serverName={serverName(acceptor)}
                     onHost={(h) => {
-                      setDialTouched(true);
+                      setDialFor(acceptor);
                       setDialHost(h);
                     }}
                   />
                 )}
-                {(isWs || (transport === "tcp" && !muxOn)) && (
-                  <More title={t("more.title")} note={whereNote} show={(step === 2 && !!error && isWs) || !!sni}>
+                <More title={t("more.title")} note={connNote} show={(!!why && !addressOff) || !!sni}>
+                  {(isWs || plainTcp) && (
                     <div className="grid-2 wz-grid">
                       {isWs && (
                         <div className="field">
                           <label htmlFor="wz-ws">{t("wz.wsPath")}</label>
-                          <input className="text mono" id="wz-ws" dir="ltr" value={wsPath} onChange={(e) => setWsPath(e.target.value.trim())} />
+                          <input className="text mono" id="wz-ws" dir="ltr" value={wsPath} aria-invalid={!!why && !wsPath.startsWith("/")} onChange={(e) => setWsPath(e.target.value.trim())} />
                         </div>
                       )}
                       {isWs && (
@@ -587,14 +748,14 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                           <span className="help">{t("wz.wsHostHelp")}</span>
                         </div>
                       )}
-                      {transport === "wss" && tls.mode === "self" && (
+                      {selfSigned && (
                         <div className="field">
                           <label htmlFor="wz-sni">{t("wz.sni")}</label>
                           <input className="text mono" id="wz-sni" dir="ltr" value={sni} placeholder="www.example.com" onChange={(e) => setSni(e.target.value.trim())} />
                           <span className="help">{t("wz.sniHelp")}</span>
                         </div>
                       )}
-                      {transport === "tcp" && !muxOn && (
+                      {plainTcp && (
                         <div className="field">
                           <label htmlFor="wz-pool">{t("wz.pool")}</label>
                           <input
@@ -610,133 +771,161 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                         </div>
                       )}
                     </div>
-                  </More>
-                )}
-              </>
-            )}
-
-            {step === 3 && (
-              <>
-                <h3 className="wz-q">{t("wz.q4")}</h3>
-                <p className="wz-lead">{t("wz.lead4")}</p>
-                <div className="field wz-narrow">
-                  <label htmlFor="wz-ports">{t("wz.ports")}</label>
-                  <input className="text mono" id="wz-ports" dir="ltr" value={ports} placeholder="443, 8080-8090" onChange={(e) => setPorts(e.target.value)} />
-                  <span className="help">{t("wz.portsHelp")}</span>
-                </div>
-                <div className="wz-narrow">
-                  <PortPresets
-                    ports={ports}
-                    protocol={protocol}
-                    transport={transport}
-                    onPick={(p, proto) => {
-                      setPorts(p);
-                      setProtocol(proto);
-                    }}
-                  />
-                </div>
-                <div className="port-chips" aria-live="polite">
-                  {parsed.forwards.slice(0, 40).map((f) => (
-                    <span className="pchip" key={f.listen + f.target}>
-                      {f.listen.split(":").pop()}
-                      <small>→ {f.target.split(":").pop()}</small>
-                    </span>
-                  ))}
-                  {parsed.forwards.length > 40 && <span className="pchip">+{num(parsed.forwards.length - 40)}</span>}
-                  {parsed.bad && <span className="pchip bad">{parsed.bad}</span>}
-                </div>
-                <div className="grid-2 wz-grid wz-narrow">
-                  <div className="field">
-                    <span className="label">{t("wz.protocol")}</span>
-                    <Seg value={protocol} options={[["tcp", "TCP"], ["udp", "UDP"], ["tcp+udp", "TCP+UDP"]]} onChange={setProtocol} label={t("wz.protocol")} />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="wz-target">{t("wz.targetHost")}</label>
-                    <input className="text mono" id="wz-target" dir="ltr" value={target} onChange={(e) => setTarget(e.target.value.trim())} />
-                  </div>
-                </div>
-                <More title={t("more.title")} note={portsNote} show={step === 3 && !!error && parsed.bad === undefined}>
-                  <div className="more-fields wz-narrow">
-                    <PerIpLimit id="wz-perip" value={perIp} onChange={setPerIp} />
-                    <UdpFlows id="wz-udpflows" value={udpFlows} onChange={setUdpFlows} protocol={protocol} />
-                    <ProxyProtocol value={proxy} onChange={setProxy} protocol={protocol} />
-                  </div>
+                  )}
+                  <EncryptionChoice value={enc} onChange={setEnc} transport={transport} ack={encAck} onAck={setEncAck} />
+                  {transport === "quic" && <QuicObfs value={obfs} onChange={setObfs} />}
+                  <MuxToggle transport={transport} value={muxOn} onChange={setMuxOn} />
+                  {muxShown && (
+                    <More title={t("mux.title")} note={muxSpec.spec ? t("mux.custom") : t("mux.fromProfile")} show={!!muxSpec.bad}>
+                      <MuxFields value={mux} onChange={setMux} profile={profile} transport={transport} />
+                    </More>
+                  )}
+                  {paqet && (
+                    <More title={t("kcp.title")} note={kcpNote} show={!!why && !!kcpSpec.bad}>
+                      <KcpFields value={kcp} onChange={setKcp} profile={profile} />
+                    </More>
+                  )}
                 </More>
+                {why && <Wrong text={why} />}
               </>
             )}
 
-            {step === 4 && (
+            {step === LAST && (
               <>
-                <h3 className="wz-q">{opId ? name : t("wz.q5")}</h3>
-                {!opId && <p className="wz-lead">{t("wz.lead5")}</p>}
+                <Question head={heading} title={done ? t("wz.up", { name }) : failed ? t("wz.notUp", { name }) : opId ? name : t("wz.q5")} lead={opId ? undefined : t("wz.lead5")} />
+                <div className="wz-hero">{sketch}</div>
                 {!opId && (
                   <div className="review">
-                    {(["entry", "exit"] as const).map((side) => {
-                      const id = side === "entry" ? entry : exit;
-                      const accepts = id === acceptor;
-                      return (
-                        <div className="review-card" key={side}>
-                          <h4>
-                            {t(`wz.review.${side}`)} · {serverName(id)}
-                          </h4>
-                          <dl className="kv">
-                            <dt>{t("wz.transport")}</dt>
-                            <dd>
-                              <span className="mono">{transportLabel(joinTransport(transport, muxOn).core)}</span> · {t(`wz.mode.${mode}`)} · {t(`wz.pf.${profile}`)}
-                            </dd>
-                            <dt>{t(accepts ? "td.listen" : "wz.review.dials")}</dt>
-                            <dd className="mono" dir="ltr">
-                              {netId ? (greAddr ? `${greAddr}:${listenPort}` : "GRE") : accepts ? `${listenHost}:${listenPort}` : paths.map((h) => hostPort(h, listenPort)).join(" → ")}
-                            </dd>
-                            {side === "entry" && (
-                              <>
-                                <dt>{t("tun.forwards")}</dt>
-                                <dd className="mono" dir="ltr">
-                                  {parsed.forwards.length ? ports : "—"}
-                                </dd>
-                                {proxyOf(proxy, protocol) && (
-                                  <>
-                                    <dt>{t("proxy.short")}</dt>
-                                    <dd className="mono">{proxy}</dd>
-                                  </>
-                                )}
-                              </>
-                            )}
-                          </dl>
-                        </div>
-                      );
-                    })}
+                    <Part title={t("wz.s1")} onEdit={() => void go(0)}>
+                      <dt>{t("wz.name")}</dt>
+                      <dd className="mono" dir="ltr">
+                        {name}
+                      </dd>
+                      <dt>{t("wz.entry")}</dt>
+                      <dd>{serverName(entry)}</dd>
+                      <dt>{t("wz.exit")}</dt>
+                      <dd>{serverName(exit)}</dd>
+                    </Part>
+                    <Part title={t("wz.s2")} onEdit={() => void go(1)}>
+                      <dt>{t("wz.ports")}</dt>
+                      <dd className="mono" dir="ltr">
+                        {ports}
+                      </dd>
+                      <dt>{t("wz.protocol")}</dt>
+                      <dd dir="ltr">{protocol.toUpperCase()}</dd>
+                      <dt>{t("wz.targetHost")}</dt>
+                      <dd className="mono" dir="ltr">
+                        {target || "127.0.0.1"}
+                      </dd>
+                      {perIp && (
+                        <>
+                          <dt>{t("perip.title")}</dt>
+                          <dd>{perIp}</dd>
+                        </>
+                      )}
+                      {proxyOf(proxy, protocol) && (
+                        <>
+                          <dt>{t("proxy.short")}</dt>
+                          <dd className="mono">{proxy}</dd>
+                        </>
+                      )}
+                    </Part>
+                    <Part title={t("wz.s3")} onEdit={() => void go(2)}>
+                      <dt>{t("wz.transport")}</dt>
+                      <dd>
+                        <span className="mono">{transportLabel(joinTransport(transport, muxOn).core)}</span> · {t(`wz.mode.${mode}`)} · {t(`wz.pf.${profile}`)}
+                      </dd>
+                      {transport !== "quic" && enc !== "auto" && (
+                        <>
+                          <dt>{t("enc.title")}</dt>
+                          <dd>{t(`enc.${enc}`)}</dd>
+                        </>
+                      )}
+                      <dt>{t("wz.listens", { server: serverName(acceptor) })}</dt>
+                      <dd className="mono" dir="ltr">
+                        {netId ? address || t("wz.gre.new") : `${listenHost}:${listenPort}`}
+                      </dd>
+                      <dt>{t("wz.dials", { server: serverName(dialer) })}</dt>
+                      <dd className="mono" dir="ltr">
+                        {address || t("wz.gre.new")}
+                      </dd>
+                    </Part>
                   </div>
                 )}
-                {checking && <p className="muted small">…</p>}
-                {!opId && conflicts.map((c) => (
-                  <p className="err small" key={c}>
-                    {c}
-                  </p>
-                ))}
+                {!opId && (
+                  <div className="wz-check" role="status">
+                    {checking ? (
+                      <p className="muted small">
+                        <span className="spinner" aria-hidden="true" /> {t("wz.checking")}
+                      </p>
+                    ) : conflicts.length > 0 ? (
+                      conflicts.map((c) => (
+                        <p className="err small" key={c}>
+                          {c}
+                        </p>
+                      ))
+                    ) : (
+                      check && (
+                        <p className="ok-line small">
+                          <Icon name="check" size={16} /> {t("wz.free")}
+                        </p>
+                      )
+                    )}
+                  </div>
+                )}
                 <Checklist op={op} />
-                {op?.state === "done" && <p className="ok small">{t("tun.done")}</p>}
+                {done && <p className="ok small">{t("tun.done")}</p>}
                 {op?.state === "failed" && (
-                  <>
+                  <div>
                     <p className="err small">{t("tun.failed", { why: opError(t, op.error, new Map(servers.map((x) => [x.id, x.name]))) })}</p>
                     <p className="muted small">{op.undone ? t("tun.undone") : t("tun.notUndone")}</p>
-                  </>
+                  </div>
                 )}
+                {error && <Wrong text={error} />}
               </>
             )}
-            {error && !errAt && <p className="err small" role="alert">{error}</p>}
           </div>
+
+          {step < LAST && (
+            <aside className="wz-side" aria-label={t("wz.sofar")}>
+              <h3>{t("wz.sofar")}</h3>
+              {sketch}
+              <dl className="wz-sum">
+                <dt>{t("wz.name")}</dt>
+                <dd className={name ? "mono" : "none"}>{name || "—"}</dd>
+                <dt>{t("wz.ports")}</dt>
+                <dd className={parsed.forwards.length ? "mono" : "none"} dir="ltr">
+                  {parsed.forwards.length ? ports : "—"}
+                </dd>
+                <dt>{t("wz.transport")}</dt>
+                <dd>
+                  <span className="mono">{transportName(transport)}</span> · {t(`wz.pf.${profile}`)}
+                </dd>
+                <dt>{t("wz.who")}</dt>
+                <dd>{route ? t("wz.whoDials", { a: serverName(dialer), b: serverName(acceptor) }) : "—"}</dd>
+              </dl>
+            </aside>
+          )}
         </div>
       </div>
 
       <div className="wz-foot">
         {step > 0 && !opId && (
           <button className="btn btn-ghost" type="button" onClick={() => void go(step - 1)}>
+            <Icon name="back" size={18} />
             {t("wz.back")}
           </button>
         )}
-        <span className="grow" />
-        {op?.state === "done" && (
+        <div className="grow">
+          {step < LAST && route && !err && (
+            <span className="wz-mini">
+              <span>{route[0]}</span>
+              <Icon name="arrow" size={14} />
+              <span>{route[1]}</span>
+            </span>
+          )}
+        </div>
+        {done && (
           <button className="btn btn-primary" type="button" onClick={onClose}>
             {t("wz.close")}
           </button>
@@ -751,43 +940,136 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
             </button>
           </>
         )}
-        {!opId && step < 4 && (
+        {!opId && step < LAST && (
           <button className="btn btn-primary" type="button" onClick={() => void go(step + 1)}>
-            {t("wz.next")}
+            {step === LAST - 1 ? t("wz.review") : t("wz.nextTo", { step: labels[step + 1] })}
           </button>
         )}
-        {!opId && step === 4 && (
+        {!opId && step === LAST && (
           <button className="btn btn-primary" type="button" disabled={checking || conflicts.length > 0} onClick={() => void build()}>
-            <span className="shine" />
             {t("wz.make")}
           </button>
         )}
       </div>
+      {leaving && (
+        <Dialog
+          title={t("wz.leaveTitle")}
+          onClose={() => setLeaving(false)}
+          footer={
+            <>
+              <button className="btn btn-ghost btn-sm" type="button" onClick={onClose}>
+                {t("wz.leave")}
+              </button>
+              <button className="btn btn-primary btn-sm" type="button" onClick={() => setLeaving(false)}>
+                {t("wz.stay")}
+              </button>
+            </>
+          }
+        >
+          <p className="small" style={{ margin: 0 }}>
+            {t("wz.leaveText")}
+          </p>
+        </Dialog>
+      )}
     </div>,
     document.body,
   );
+
+  /** Which ports the accepting server's firewall has to let in. */
+  function PortNote() {
+    const server = serverName(acceptor);
+    return (
+      <>
+        {!portTouched && suggestedPort !== String(firstTunnelPort(transport)) && (
+          <span className="help">{t("wz.portMoved", { first: String(firstTunnelPort(transport)), server, port: suggestedPort })}</span>
+        )}
+        {transport === "auto" ? (
+          <span className="help">{t("wz.autoPorts", { server, tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>
+        ) : (
+          !netId && <span className="help">{t(udp ? "wz.openUdp" : "wz.openTcp", { server, port: listenPort })}</span>
+        )}
+      </>
+    );
+  }
 }
 
-function Picker({ label, servers, value, other, locked, onPick }: { label: string; servers: ServerInfo[]; value: string; other: string; locked: boolean; onPick: (id: string) => void }) {
+/** A step's question, and the line that says what it is about. */
+function Question({ head, title, lead }: { head: React.RefObject<HTMLHeadingElement | null>; title: string; lead?: string }) {
+  return (
+    <header className="wz-ask">
+      <h3 className="wz-q" ref={head} tabIndex={-1}>
+        {title}
+      </h3>
+      {lead && <p className="wz-lead">{lead}</p>}
+    </header>
+  );
+}
+
+/** What is wrong with the step, at its end; it comes into view by itself. */
+function Wrong({ text }: { text: string }) {
+  const at = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    at.current?.scrollIntoView({ block: "nearest" }); // braces: newer browsers return a promise here, which is no clean-up
+  }, [text]);
+  return (
+    <p className="err small" role="alert" ref={at}>
+      {text}
+    </p>
+  );
+}
+
+/** A step's answers in the review, with the way back to them. */
+function Part({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
+  const { t } = useApp();
+  return (
+    <section className="review-card">
+      <header>
+        <h4>{title}</h4>
+        <button className="btn btn-quiet btn-sm" type="button" onClick={onEdit} aria-label={`${t("wz.change")}: ${title}`}>
+          {t("wz.change")}
+        </button>
+      </header>
+      <dl className="kv">{children}</dl>
+    </section>
+  );
+}
+
+/** The tunnel as it takes shape: two shafts, and the water that fills the channel between them step by step. */
+function Sketch({ entry, exit, level }: { entry: string; exit: string; level: number }) {
+  const { t } = useApp();
+  return (
+    <div className="wz-draw" aria-hidden="true">
+      <div className="wz-ends">
+        <span className={entry ? "" : "none"}>{entry || t("wz.review.entry")}</span>
+        <span className={exit ? "" : "none"}>{exit || t("wz.review.exit")}</span>
+      </div>
+      <svg className="wz-sketch" viewBox="0 0 280 92">
+        <path className="ground" d="M0 20H280" />
+        <path className={`mound ${entry ? "on" : ""}`} d="M24 20a16 11 0 0 1 32 0Z" />
+        <path className={`mound ${exit ? "on" : ""}`} d="M224 20a16 11 0 0 1 32 0Z" />
+        <path className="bed" d="M40 22V66Q140 84 240 66V22" />
+        <path className="flow" d="M40 58V66Q140 84 240 66V58" pathLength={1} style={{ strokeDashoffset: 1 - level }} />
+      </svg>
+    </div>
+  );
+}
+
+function Picker({ label, note, servers, value, onPick }: { label: string; note: string; servers: ServerInfo[]; value: string; onPick: (id: string) => void }) {
   const { t } = useApp();
   return (
     <div className="field">
       <span className="label">{label}</span>
+      <p className="side-note">{note}</p>
       <div className="pick-list" role="radiogroup" aria-label={label}>
-        {servers.map((s) => {
-          const disabled = locked || !s.online || s.id === other;
-          return (
-            <button key={s.id} type="button" role="radio" aria-checked={value === s.id} aria-disabled={disabled} className="pick" onClick={() => !disabled && onPick(s.id)}>
-              <span className="radio" />
-              <span>
-                <span className="nm">{s.name}</span>
-                <br />
-                <span className="mt">{s.online ? `${s.arch} · Kariz ${s.version}` : t("wz.offline")}</span>
-              </span>
-              <span />
-            </button>
-          );
-        })}
+        {servers.map((s) => (
+          <button key={s.id} type="button" role="radio" aria-checked={value === s.id} aria-disabled={!s.online} className="pick" onClick={() => s.online && onPick(s.id)}>
+            <span className="radio" />
+            <span>
+              <span className="nm">{s.name}</span>
+              <span className="mt">{s.online ? (s.ip4 ?? s.ip6 ?? `Kariz ${s.version}`) : t("wz.offline")}</span>
+            </span>
+          </button>
+        ))}
       </div>
     </div>
   );

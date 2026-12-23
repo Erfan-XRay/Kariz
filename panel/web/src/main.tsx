@@ -4,7 +4,9 @@ import { App } from "./App";
 import { AppProvider } from "./store";
 import "./tokens.css";
 import "./app.css";
-import "./pages.css";
+import "./kit.css";
+import "./screens.css";
+import "./tools.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

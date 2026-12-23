@@ -9,6 +9,7 @@ const TOKEN = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
 test("the Telegram section keeps a bot, shows a connect code and never shows the token again", async ({ page }) => {
   await signIn(page);
   await goTo(page, "settings");
+  await page.locator(".settings-nav button", { hasText: "Telegram" }).click();
   const card = page.locator("#set-tg");
   await expect(card).toBeVisible();
 

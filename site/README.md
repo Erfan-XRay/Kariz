@@ -6,7 +6,7 @@ The documentation website, at <https://erfan-xray.github.io/Kariz/>. It is built
 | What | Where it comes from |
 |---|---|
 | Documentation pages | `docs/*.md` (English) and `docs/fa/*.md` (Persian), plus `CHANGELOG.md` |
-| Tokens and fonts | `panel/web/src/tokens.css`, `panel/web/src/fonts/` (the panel's own) |
+| Tokens and fonts | `design/tokens.css`, `panel/web/src/fonts/` (the panel's own fonts) |
 | The hero's drawing helpers | `panel/web/src/draw.ts` |
 | The live demo | `design/prototype/` (the interactive prototype, with sample data) |
 | The front page, how-it-works, the diagrams | `site/src/` (written in both languages) |

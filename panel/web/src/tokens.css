@@ -2,8 +2,12 @@
  * Kariz panel design tokens.
  * Theme: data-theme="night" (default) or "dawn" on <html>. Direction: dir="rtl" | "ltr".
  * Components use only the semantic tokens (--bg, --text, --accent, ...), never raw colours.
- * Contrast of every text token on --bg / --stratum-1 / --stratum-2 is at least 4.5:1
- * (see design/README.md).
+ *
+ * Depth comes from tone, not from outlines: each layer above the page is a step lighter.
+ * One accent (saffron at night, fired clay at dawn) marks what can be done and what is
+ * chosen. Turquoise is water: moving traffic and health, nothing else.
+ * Every text token has a contrast of at least 4.5:1 on --bg, --card and --card-2.
+ * The docs site and the prototype have their own set (design/tokens.css).
  */
 
 /* Fonts: all OFL, self-hosted (the panel loads nothing from a CDN). */
@@ -37,18 +41,19 @@
 :root {
   /* ---- Type ---- */
   --font-ui: "Space Grotesk", "Estedad", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --nums: tabular-nums;
   --font-mono: "IBM Plex Mono", "Estedad", ui-monospace, Consolas, monospace;
 
-  --fs-xs: 0.75rem;   /* 12 captions, chips */
-  --fs-sm: 0.875rem;  /* 14 secondary text, table cells */
-  --fs-md: 1rem;      /* 16 body */
-  --fs-lg: 1.25rem;   /* 20 section titles */
-  --fs-xl: 1.75rem;   /* 28 page titles */
-  --fs-2xl: 2.5rem;   /* 40 key numbers */
-  --fs-3xl: 4rem;     /* 64 hero number, login title */
-  --lh-tight: 1.15;
-  --lh-body: 1.55;    /* Persian needs a little more than Latin */
-  --tracking-caps: 0.12em;
+  --fs-xs: 0.75rem;    /* 12 captions, chips */
+  --fs-sm: 0.875rem;   /* 14 secondary text, table cells */
+  --fs-md: 1rem;       /* 16 body */
+  --fs-lg: 1.25rem;    /* 20 section titles */
+  --fs-xl: 1.625rem;   /* 26 page and step titles */
+  --fs-2xl: 2.375rem;  /* 38 key numbers, the sign-in title */
+  --fs-3xl: 3.25rem;   /* 52 the live rate */
+  --lh-tight: 1.2;
+  --lh-body: 1.6;      /* Persian needs a little more than Latin */
+  --tracking-caps: 0.08em;
 
   /* ---- Space (4 px grid) ---- */
   --sp-1: 4px;
@@ -60,142 +65,143 @@
   --sp-7: 48px;
   --sp-8: 64px;
 
-  /* ---- Shape: small radii; strata are bands, not bubbles ---- */
-  --r-1: 4px;   /* chips, inputs inside bands */
-  --r-2: 8px;   /* buttons, fields */
-  --r-3: 14px;  /* dialogs, the login well */
-  --r-4: 18px;  /* cards */
+  /* ---- Shape ---- */
+  --r-1: 6px;   /* chips, small marks */
+  --r-2: 10px;  /* buttons, fields, rows */
+  --r-3: 14px;  /* inner blocks */
+  --r-4: 18px;  /* cards, dialogs */
   --r-pill: 999px;
   --hairline: 1px;
+  --tap: 44px;  /* the smallest comfortable touch target */
 
   /* ---- Motion ---- */
-  --dur-micro: 120ms;  /* press, hover */
-  --dur-short: 200ms;  /* toggles, chips */
-  --dur-mid: 320ms;    /* panels, drawers */
-  --dur-long: 560ms;   /* page changes */
-  --dur-scene: 1200ms; /* the login descent */
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-micro: 110ms;  /* press, hover */
+  --dur-short: 180ms;  /* toggles, chips, a page */
+  --dur-mid: 260ms;    /* dialogs, sheets, sliding marks */
+  --dur-long: 420ms;   /* signing in and out */
+  --dur-scene: 900ms;  /* the dive into the well */
+  --ease-out: cubic-bezier(0.22, 0.9, 0.3, 1);
   --ease-in: cubic-bezier(0.5, 0, 0.75, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-water: cubic-bezier(0.45, 0.05, 0.25, 1);
-
-  /* ---- Brand primitives (from assets/logo.svg) ---- */
-  --navy-950: #050d18;
-  --navy-900: #081a2e;
-  --navy-850: #0e2036;
-  --navy-800: #14294a;
-  --navy-700: #1d3a62;
-  --gold-300: #f4d58a;
-  --gold-400: #e9c46a;
-  --gold-700: #7a4e00;
-  --water-200: #7ef0e4;
-  --water-400: #34d0c3;
-  --water-600: #1a9e93;
-  --water-800: #0a6e65;
-  --sand-50: #f6efe2;
-  --sand-100: #ede2ce;
-  --sand-200: #e3d4b8;
-  --ink-900: #0b1f34;
 }
 
-/* ---- Night (default) ---- */
+/* ---- Night (default): ink after dusk, a lamp in the hand ---- */
 :root,
 [data-theme="night"] {
   color-scheme: dark;
-  --sky-top: var(--navy-950);
-  --bg: var(--navy-900);
-  --stratum-1: var(--navy-850);
-  --stratum-2: var(--navy-800);
-  --stratum-3: var(--navy-700);
-  --earth: #0a1624;
+  --sky-top: #0b0f16;
+  --bg: #10151e;
+  --stratum-1: #181f2b;
+  --stratum-2: #222b3a;
+  --stratum-3: #2f3a4d;
+  --earth: #1b1613;
 
-  --text: #eef2f7;
-  --text-2: #a9b8cc;
-  --text-3: #97a9c0;
+  --text: #edf1f6;
+  --text-2: #b7c2d1;
+  --text-3: #98a6b9;
 
-  --accent: var(--gold-400);        /* actions, focus, selection */
-  --accent-strong: var(--gold-300);
-  --on-accent: #1a1305;
-  --accent-soft: rgb(233 196 106 / 0.12);
+  --accent: #f0b34c;             /* actions, focus, selection */
+  --accent-strong: #ffcb76;
+  --on-accent: #211502;
+  --accent-soft: rgb(240 179 76 / 0.13);
 
-  --water: var(--water-400);        /* live traffic and health only */
-  --water-bright: var(--water-200);
-  --water-deep: var(--water-600);
-  --water-soft: rgb(52 208 195 / 0.14);
+  --water: #3fd3c4;              /* live traffic and health only */
+  --water-bright: #8af3e7;
+  --water-deep: #1a9e93;
+  --water-soft: rgb(63 211 196 / 0.13);
+  --bed: #0a0d12;                /* a channel without water */
+  --ochre: #d0925f;              /* the ground line and the shafts in the scenes */
 
-  --warn: #f4a259;
-  --danger: #ff7a7a;
-  --danger-soft: rgb(255 122 122 / 0.12);
+  --warn: #f79f5b;
+  --danger: #ff7f86;
+  --danger-soft: rgb(255 127 134 / 0.13);
 
-  --line: rgb(233 196 106 / 0.16);  /* gold hairline between strata */
-  --line-strong: rgb(233 196 106 / 0.42);
+  --line: rgb(168 190 222 / 0.11);
+  --line-strong: rgb(168 190 222 / 0.26);
+  --hover: rgb(168 190 222 / 0.08);
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
-  --shadow-deep: 0 24px 64px -24px rgb(0 0 0 / 0.7);
-  --grain-opacity: 0.05;
-  --star: #e9c46a;
+  --shadow-deep: 0 28px 70px -20px rgb(0 0 0 / 0.75);
 
-  /* cards: raised a little above the page, with a faint light on their top edge */
-  --card: var(--navy-850);
-  --card-2: var(--navy-800);
-  --card-edge: rgb(233 196 106 / 0.13);
-  --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 18px 40px -28px rgb(0 0 0 / 0.8);
-  --backdrop: rgb(3 8 16 / 0.62);
-  --ok: var(--water-400);
-  --ok-soft: rgb(52 208 195 / 0.12);
-  --warn-soft: rgb(244 162 89 / 0.14);
+  --card: #181f2b;
+  --card-2: #222b3a;
+  --card-edge: rgb(168 190 222 / 0.07);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+  --field: #111722;
+  --thumb: #344157;              /* the mark that slides under a chosen option */
+  --backdrop: rgb(5 8 13 / 0.66);
+  --ok: var(--water);
+  --ok-soft: var(--water-soft);
+  --warn-soft: rgb(247 159 91 / 0.13);
+
+  /* the well: fired clay, its mortar, how dark it gets, the water and the sky in it */
+  --clay: #b06f4c;
+  --clay-deep: #0b0a0e;
+  --mortar: #1a1110;
+  --well-water: #0d3a45;
+  --well-sky: #9fd9e6;
 }
 
-/* ---- Dawn (light) ---- */
+/* ---- Dawn (light): cool air just after sunrise, fired clay ---- */
 [data-theme="dawn"] {
   color-scheme: light;
-  --sky-top: #fbf6ec;
-  --bg: var(--sand-50);
-  --stratum-1: var(--sand-100);
-  --stratum-2: var(--sand-200);
-  --stratum-3: #d8c6a4;             /* surfaces only, no small text on it */
-  --earth: #e9dcc4;
+  --sky-top: #e4eaf1;
+  --bg: #eff3f7;
+  --stratum-1: #ffffff;
+  --stratum-2: #e9eef4;
+  --stratum-3: #d3dde8;
+  --earth: #dcc7b1;
 
-  --text: var(--ink-900);
-  --text-2: #3a4f66;
-  --text-3: #3d5066;
+  --text: #16202c;
+  --text-2: #3f4e60;
+  --text-3: #536274;
 
-  --accent: var(--gold-700);
-  --accent-strong: #5e3c00;
-  --on-accent: #fff8ea;
-  --accent-soft: rgb(122 78 0 / 0.1);
+  --accent: #9a4712;
+  --accent-strong: #7b3508;
+  --on-accent: #ffffff;
+  --accent-soft: rgb(154 71 18 / 0.09);
 
-  --water: var(--water-800);
-  --water-bright: #0f8c80;
+  --water: #08706a;
+  --water-bright: #12a094;
   --water-deep: #07564f;
-  --water-soft: rgb(10 110 101 / 0.12);
+  --water-soft: rgb(8 112 106 / 0.11);
+  --bed: #b79d84;
+  --ochre: #9a5a34;
 
-  --warn: #8a4800;
-  --danger: #b42318;
-  --danger-soft: rgb(180 35 24 / 0.1);
+  --warn: #8a4b00;
+  --danger: #b3173a;
+  --danger-soft: rgb(179 23 58 / 0.09);
 
-  --line: rgb(122 78 0 / 0.18);
-  --line-strong: rgb(122 78 0 / 0.45);
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
-  --shadow-deep: 0 24px 64px -28px rgb(60 40 0 / 0.35);
-  --grain-opacity: 0.07;
-  --star: #c8962e;
+  --line: rgb(30 54 84 / 0.11);
+  --line-strong: rgb(30 54 84 / 0.27);
+  --hover: rgb(30 54 84 / 0.055);
+  --shadow-deep: 0 28px 70px -24px rgb(22 40 66 / 0.4);
 
-  --card: #fffaf1;
-  --card-2: var(--sand-50);
-  --card-edge: rgb(122 78 0 / 0.14);
-  --card-shadow: 0 1px 2px rgb(60 40 0 / 0.06), 0 16px 36px -26px rgb(60 40 0 / 0.35);
-  --backdrop: rgb(40 28 8 / 0.38);
-  --ok: var(--water-800);
-  --ok-soft: rgb(10 110 101 / 0.1);
-  --warn-soft: rgb(138 72 0 / 0.1);
+  --card: #ffffff;
+  --card-2: #f0f4f8;
+  --card-edge: rgb(30 54 84 / 0.07);
+  --card-shadow: 0 1px 2px rgb(22 40 66 / 0.06), 0 10px 24px -18px rgb(22 40 66 / 0.28);
+  --field: #ffffff;
+  --thumb: #ffffff;
+  --backdrop: rgb(22 34 50 / 0.42);
+  --warn-soft: rgb(138 75 0 / 0.09);
+
+  --clay: #dba27c;
+  --clay-deep: #4a2c20;
+  --mortar: #8d5c42;
+  --well-water: #2f8c93;
+  --well-sky: #f4fbfd;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-micro: 0ms;
     --dur-short: 0ms;
-    --dur-mid: 120ms;
-    --dur-long: 160ms;
-    --dur-scene: 200ms;
+    --dur-mid: 100ms;
+    --dur-long: 120ms;
+    --dur-scene: 160ms;
   }
 }
+
+/* the Persian face spaces its fixed-width digits far apart ("۲ ۷ ٫ ۴"); its usual ones sit as words do */
+[dir="rtl"] { --nums: normal; }

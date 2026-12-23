@@ -10,6 +10,7 @@ test("a server can be added with an agents port of its own", async ({ page }) =>
   await page.locator(".page-band .btn-primary").click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("#add-name").fill("own-port");
+  await dialog.locator(".more > summary", { hasText: "More options" }).click();
   const port = dialog.getByLabel("Agents port (optional)");
   const make = dialog.getByRole("button", { name: /Make a join code/i });
 
@@ -36,8 +37,11 @@ test("the agents port can be set for a server added over a GRE or VXLAN link", a
   await goTo(page, "servers");
   await page.locator(".page-band .btn-primary").click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Change/ }).click();
   for (const way of [/Over a GRE link/, /Over a VXLAN link/]) {
     await dialog.locator(".join-way", { hasText: way }).click();
+    const more = dialog.locator(".more:not([open]) > summary", { hasText: "More options" });
+    if (await more.count()) await more.click();
     const port = dialog.getByLabel("Agents port (optional)");
     await port.fill("65535");
     await expect(dialog.getByText(/A port is a number from 1 to 65534/)).toBeVisible();

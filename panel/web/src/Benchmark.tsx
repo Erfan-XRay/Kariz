@@ -207,7 +207,7 @@ export function BenchPanel({
 
   const startButton = (label: string, primary: boolean) => (
     <button className={`btn btn-sm ${primary ? "btn-primary" : "btn-ghost"}`} type="button" disabled={starting} onClick={() => void start()}>
-      {primary && <span className="shine" />}
+      
       <Icon name={primary ? "gauge" : "refresh"} size={18} />
       {starting ? t("bench.starting") : label}
     </button>
@@ -424,7 +424,7 @@ export function BenchPanel({
         onClick={() => onApply(choiceOf(c), c)}
         aria-label={quiet ? `${applyLabel}: ${benchLabel(c.transport)} ${t(`bench.mode.${c.mode}`)}` : undefined}
       >
-        {!quiet && <span className="shine" />}
+        
         {!quiet && <Icon name="check" size={18} />}
         {applyLabel}
       </button>

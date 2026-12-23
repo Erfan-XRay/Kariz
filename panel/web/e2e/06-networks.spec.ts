@@ -52,11 +52,13 @@ test("a server can be added over a VXLAN link as well as a GRE one", async ({ pa
   await goTo(page, "servers");
   await page.locator(".page-band .btn-primary").click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Change/ }).click();
   await dialog.getByRole("button", { name: /Over a GRE link/ }).click();
   await expect(dialog.getByText(/a new private network, kariz/)).toBeVisible();
   await dialog.getByRole("button", { name: /Over a VXLAN link/ }).click();
   await expect(dialog.getByRole("button", { name: /Over a VXLAN link/ })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByText(/a new VXLAN network, kariz-vxlan/)).toBeVisible();
+  await dialog.locator(".more > summary", { hasText: "What happens next" }).click();
   await expect(dialog.getByText(/Only UDP to the network's port/)).toBeVisible();
 
   // Reverse, across a link: the kind is a choice there.
