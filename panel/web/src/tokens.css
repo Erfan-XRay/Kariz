@@ -134,12 +134,7 @@
   --ok-soft: var(--water-soft);
   --warn-soft: rgb(247 159 91 / 0.13);
 
-  /* the well: fired clay, its mortar, how dark it gets, the water and the sky in it */
-  --clay: #b06f4c;
-  --clay-deep: #0b0a0e;
-  --mortar: #1a1110;
-  --well-water: #0d3a45;
-  --well-sky: #9fd9e6;
+  --gallery: #1a0f0c;            /* the sign-in scene before its picture is there */
 }
 
 /* ---- Dawn (light): cool air just after sunrise, fired clay ---- */
@@ -186,11 +181,7 @@
   --backdrop: rgb(22 34 50 / 0.42);
   --warn-soft: rgb(138 75 0 / 0.09);
 
-  --clay: #dba27c;
-  --clay-deep: #4a2c20;
-  --mortar: #8d5c42;
-  --well-water: #2f8c93;
-  --well-sky: #f4fbfd;
+  --gallery: #4a2a13;
 }
 
 @media (prefers-reduced-motion: reduce) {

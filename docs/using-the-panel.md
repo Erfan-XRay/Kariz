@@ -184,6 +184,9 @@ checked, and put back if it does not come up). The panel never updates by itself
   for less motion).
 - Everything works on a phone: the pages are in a bar at the bottom, and *More* there has the logs, the
   settings, the theme, the language and signing out.
+- **On your phone's home screen:** open the panel in Safari, then *Share, Add to Home Screen* (in Chrome on
+  Android: the menu, *Add to Home screen*). It gets the Kariz icon and opens like an app. Sign in there once
+  more: the phone keeps its sign-in apart from the browser's.
 
 ## When something is wrong
 

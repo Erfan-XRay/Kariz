@@ -714,12 +714,42 @@ export function Empty({ icon, title, text, action }: { icon: string; title: stri
   );
 }
 
-/** Grey shapes where content is about to be. */
+/** A qanat being dug and filled: shown while the panel, or its map, is on its way. */
+export function QanatLoader() {
+  const wells = [40, 100, 160, 220];
+  const floor = (x: number) => 78 + x * 0.075;
+  return (
+    <svg className="qdig" viewBox="0 0 260 112" aria-hidden="true">
+      <defs>
+        <linearGradient id="qd-light" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--ray)" stopOpacity="0.75" />
+          <stop offset="1" stopColor="var(--ray)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path className="bed" pathLength={1} d="M14 79 Q130 90 246 96.5" />
+      {wells.map((x, i) => (
+        <g key={x}>
+          <line className={`shaft w${i + 1}`} pathLength={1} x1={x} y1={30} x2={x} y2={floor(x)} />
+          <path className={`ray w${i + 1}`} style={{ animationDelay: `${i * 350}ms` }} d={`M${x - 2.6} 30 L${x + 2.6} 30 L${x + 8} ${floor(x) + 4} L${x - 8} ${floor(x) + 4} Z`} />
+          <path className={`mound w${i + 1}`} d={`M${x - 13} 30 Q${x} 15 ${x + 13} 30 Z`} />
+        </g>
+      ))}
+      <path className="ground" pathLength={1} d="M4 30 H256" />
+      <path className="water" pathLength={1} d="M14 79 Q130 90 246 96.5" />
+      <path className="glint" pathLength={1} d="M14 79 Q130 90 246 96.5" />
+    </svg>
+  );
+}
+
+/** Shapes where content is about to be. */
 export function Skeleton({ rows = 3, height = 56 }: { rows?: number; height?: number }) {
   return (
     <div className="skeleton" aria-hidden="true">
       {Array.from({ length: rows }, (_, i) => (
-        <i key={i} style={{ height }} />
+        <i key={i} style={{ height, animationDelay: `${i * 80}ms` }}>
+          <b />
+          <b />
+        </i>
       ))}
     </div>
   );

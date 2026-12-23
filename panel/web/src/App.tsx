@@ -11,7 +11,7 @@ import { TunnelsPage } from "./Tunnels";
 import { ServersDialog, UpdateDialog, UpdatePill, UpdatesSection, useUpdate } from "./Update";
 import { pairTunnels, withMeta } from "./derive";
 import { useApp } from "./store";
-import logo from "./logo.svg";
+import { QanatLoader } from "./ui";
 
 type Screen = "boot" | "login" | "app";
 
@@ -41,8 +41,7 @@ function Boot({ note }: { note: string }) {
   return (
     <section id="boot" className="screen is-on" aria-label={t("a11y.loading")} aria-busy="true">
       <div className="boot-inner">
-        <img className="boot-logo" src={logo} alt="" />
-        <div className="boot-line" aria-hidden="true" />
+        <QanatLoader />
         <p className="boot-note" role="status">
           {note}
         </p>
@@ -187,8 +186,11 @@ export function App() {
     [tunnelTitles.join(), t, navigate], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tunnelTitle = tunnelTitles.find(([name]) => name === route.tunnel)?.[1];
-  const subtitle =
-    route.page === "map"
+  // Nothing is counted before the first reading: "0 tunnels" would be a lie.
+  const waiting = !loaded && ["map", "servers", "tunnels"].includes(route.page);
+  const subtitle = waiting
+    ? "…"
+    : route.page === "map"
       ? t("page.mapSub", { s: num(servers.length), t: num(tunnelCount) })
       : route.page === "servers"
         ? t("srv.sub", { n: num(servers.length) })
@@ -225,6 +227,7 @@ export function App() {
           live={live}
           items={items}
           attention={attention}
+          flow={loaded ? tunnels.reduce((n, x) => n + (x.state === "up" ? x.rate : 0), 0) : null}
           onLogout={() => {
             void api.logout().finally(signOut);
           }}

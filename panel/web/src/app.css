@@ -110,27 +110,7 @@ p { text-wrap: pretty; }
 }
 
 .boot-inner { display: grid; justify-items: center; gap: var(--sp-5); animation: fade-in 300ms 150ms both; }
-.boot-logo { width: 72px; height: 72px; border-radius: 20px; }
 .boot-note { min-height: 1.6em; margin: 0; font-size: var(--fs-sm); color: var(--text-3); }
-
-/* water passing through a channel */
-.boot-line {
-  position: relative;
-  width: 88px;
-  height: 3px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--card-2);
-}
-.boot-line::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, var(--water), transparent);
-  animation: flow-by 1.1s var(--ease-in-out) infinite;
-}
-@keyframes flow-by { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -432,29 +412,48 @@ kbd {
 .stat.danger .stat-note { color: var(--danger); }
 .stat .spark { margin-top: 2px; }
 
-/* ------------------------------------------------------------------ sign-in: at the mouth of
-   a qanat well, looking down at the water. The form stands beside it on plain ground. */
+/* ------------------------------------------------------------------ sign-in: standing in the
+   gallery of a qanat (gallery.ts). The scene fills the page and the form is a card in it. */
 
 #login {
   z-index: 20;
   display: grid;
-  grid-template-columns: minmax(420px, 1fr) minmax(0, 1.25fr);
-  background: var(--bg);
+  grid-template-rows: auto 1fr;
+  padding: var(--sp-5) var(--sp-6);
+  background: var(--gallery);
   overflow: hidden auto;
 }
 
-.login-pane {
+.gallery { position: fixed; inset: 0; overflow: hidden; background: var(--gallery); }
+.gallery img, .gallery canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gallery img { object-fit: cover; transition: opacity 600ms; }
+.gallery canvas { opacity: 0; transition: opacity 900ms var(--ease-in-out); }
+.gallery.is-live canvas { opacity: 1; }
+
+.login-top { position: relative; display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.login-top .brand, .login-top .chip-group { padding: 4px; border-radius: 16px; background: rgb(14 9 8 / 0.62); }
+.login-top .brand { padding-inline-end: 14px; color: #fff; }
+.login-top .chip { color: #f3ece6; }
+.login-top .chip:hover { color: #fff; background: rgb(255 255 255 / 0.12); }
+
+.login-card {
   position: relative;
-  z-index: 1;
+  align-self: center;
+  width: min(432px, 100%);
   display: grid;
-  grid-template-rows: auto 1fr auto;
   gap: var(--sp-5);
-  min-height: 100%;
-  padding: var(--sp-5) var(--sp-6);
-  background: var(--bg);
-  transition: opacity var(--dur-mid) var(--ease-in);
+  margin: var(--sp-5) 0;
+  margin-inline-start: clamp(0px, 6vw, 112px);
+  padding: 36px 32px var(--sp-4);
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 40px 90px -20px rgb(0 0 0 / 0.7);
+  transition: opacity 320ms var(--ease-in), transform 420ms var(--ease-in);
+  animation: card-in 800ms 120ms var(--ease-out) backwards;
 }
-.login-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+@keyframes card-in { from { opacity: 0; transform: translateY(22px); } }
+.is-leaving .login-card, .is-leaving .login-top { opacity: 0; transition: opacity 320ms var(--ease-in), transform 420ms var(--ease-in); }
+.is-leaving .login-card { transform: translateY(14px) scale(0.98); }
 
 .brand { display: flex; align-items: center; gap: var(--sp-3); font-weight: 600; }
 .brand img { width: 36px; height: 36px; border-radius: 10px; }
@@ -480,14 +479,7 @@ kbd {
 }
 .chip:hover { color: var(--text); background: var(--hover); }
 
-.login-form {
-  align-self: center;
-  justify-self: center;
-  width: min(380px, 100%);
-  display: grid;
-  gap: var(--sp-5);
-  animation: rise-in 460ms var(--ease-out) both;
-}
+.login-form { display: grid; gap: var(--sp-5); }
 
 .login-title { margin: 0; font-size: var(--fs-2xl); font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; }
 .login-sub { margin: var(--sp-1) 0 0; color: var(--text-2); }
@@ -566,69 +558,6 @@ kbd {
   40% { transform: translateX(6px); }
   60% { transform: translateX(-3px); }
   80% { transform: translateX(2px); }
-}
-
-/* The well. Each course of bricks is one still picture; only transforms move, so the parallax
-   and the dive cost a weak device next to nothing. */
-.well { position: relative; overflow: hidden; background: var(--clay-deep); contain: strict; }
-.well canvas {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) translate(calc(var(--px, 0) * var(--near) * 1px), calc(var(--py, 0) * var(--near) * 1px));
-}
-.well.is-moving canvas { will-change: transform; }
-.well-water {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  border-radius: 50%;
-  overflow: hidden;
-  transform: translate(-50%, -50%) translate(calc(var(--px, 0) * 1px), calc(var(--py, 0) * 1px));
-  /* the mouth of the well, reflected, and the moon in it */
-  background:
-    radial-gradient(circle at 61% 37%, var(--well-sky) 0 6.5%, color-mix(in srgb, var(--well-sky) 28%, transparent) 7.5%, transparent 24%),
-    radial-gradient(circle at 51% 49%, color-mix(in srgb, var(--well-sky) 16%, transparent) 0 44%, transparent 46%),
-    radial-gradient(circle at 50% 50%, var(--well-water) 0 50%, color-mix(in srgb, var(--well-water) 35%, var(--clay-deep)) 72%);
-}
-[data-theme="dawn"] .well-water {
-  background:
-    radial-gradient(circle at 51% 49%, color-mix(in srgb, var(--well-sky) 82%, transparent) 0 40%, color-mix(in srgb, var(--well-sky) 20%, transparent) 44%, transparent 52%),
-    radial-gradient(circle at 50% 50%, var(--well-water) 0 55%, color-mix(in srgb, var(--well-water) 40%, var(--clay-deep)) 72%);
-}
-.well-water i {
-  position: absolute;
-  top: 26%;
-  left: 18%;
-  width: 60%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 1.5px solid var(--well-sky);
-  opacity: 0;
-  animation: ripple 6s var(--ease-out) infinite;
-}
-.well-water i:nth-child(2) { animation-delay: 0.45s; }
-.well-water i:nth-child(3) { animation-delay: 0.9s; }
-@keyframes ripple {
-  0% { transform: scale(0.04); opacity: 0.8; }
-  55%, 100% { transform: scale(1.8); opacity: 0; }
-}
-/* a wrong password: one stronger ring */
-.well-water b { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--danger); animation: ripple-err 900ms var(--ease-out) both; }
-@keyframes ripple-err { from { transform: scale(0.1); opacity: 0.9; } to { transform: scale(1.1); opacity: 0; } }
-.well.is-still .well-water i { animation: none; }
-.well.is-still .well-water i:nth-child(1) { opacity: 0.3; transform: scale(0.5); }
-.well.is-still .well-water i:nth-child(2) { opacity: 0.18; transform: scale(0.95); }
-
-/* signed in: down into the well */
-.is-diving .login-pane { opacity: 0; }
-.is-diving .well:not(.is-still) canvas {
-  transition: transform var(--dur-scene) var(--ease-in);
-  transform: translate(-50%, -50%) scale(calc(1.5 + var(--near) * 0.08));
-}
-.is-diving .well:not(.is-still) .well-water {
-  transition: transform var(--dur-scene) var(--ease-in);
-  transform: translate(-50%, -50%) scale(4.6);
 }
 
 /* ------------------------------------------------------------------ app shell */
@@ -909,16 +838,15 @@ a.square-btn, a.chip { text-decoration: none; }
 }
 
 @media (max-width: 899px) {
-  #login { --mouth: clamp(170px, 32vh, 340px); grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--mouth) auto; }
-  .well { grid-row: 1; }
-  .login-pane { grid-row: 2; min-height: calc(100vh - var(--mouth) + 22px); min-height: calc(100dvh - var(--mouth) + 22px); margin-top: -22px; padding: var(--sp-6) var(--sp-5) var(--sp-3); border-radius: 22px 22px 0 0; grid-template-rows: 1fr auto; }
-  .login-top { position: absolute; inset-inline: var(--sp-3); top: calc(22px + var(--sp-3) - var(--mouth)); }
-  .login-top .brand, .login-top .chip { color: #fff; }
-  .login-top .chip { background: rgb(12 8 8 / 0.55); }
-  .login-top .brand { padding: 4px 12px 4px 4px; border-radius: 14px; background: rgb(12 8 8 / 0.55); }
-  [dir="rtl"] .login-top .brand { padding: 4px 4px 4px 12px; }
-  .login-form { align-self: start; }
+  .login-card { justify-self: center; margin-inline: 0; }
   .login-title { font-size: var(--fs-xl); }
+}
+
+/* a phone: the scene above, the form a sheet over the water */
+@media (max-width: 599px) {
+  #login { grid-template-rows: auto minmax(26dvh, 1fr) auto; padding: var(--sp-3) 0 0; }
+  .login-top { margin-inline: var(--sp-3); }
+  .login-card { grid-row: 3; width: 100%; margin: 0; padding: 28px var(--sp-5) calc(var(--sp-3) + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; }
 }
 
 @media (max-width: 767px) {
@@ -973,7 +901,6 @@ a.square-btn, a.chip { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; }
   .qloader .flow { stroke-dashoffset: 0; opacity: 0.6; animation: none; }
-  .boot-line::after { animation: none; }
   .odo-c { transition: none; }
 }
 

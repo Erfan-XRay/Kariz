@@ -62,3 +62,29 @@ test("the command palette opens with Ctrl+K and goes to a page", async ({ page }
   await page.keyboard.press("Enter");
   await expect(page.locator("h1.page-title")).toContainText(/servers/i);
 });
+
+test("a phone's home screen gets the icon: the panel serves it, and the manifest, under its secret path", async ({ page }) => {
+  const refused: string[] = [];
+  page.on("console", (m) => m.text().includes("Content Security Policy") && refused.push(m.text()));
+  await signIn(page);
+  const found = await page.evaluate(async () => {
+    const get = async (url: string) => {
+      const r = await fetch(url);
+      return { url, ok: r.ok, type: r.headers.get("content-type") };
+    };
+    const link = (rel: string) => document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)!.href;
+    const manifest = await (await fetch(link("manifest"))).json();
+    const from = (u: string) => new URL(u, link("manifest")).href;
+    return {
+      here: location.href.split("#")[0],
+      start: from(manifest.start_url),
+      manifest: await get(link("manifest")),
+      icons: await Promise.all([link("apple-touch-icon"), ...manifest.icons.map((i: { src: string }) => from(i.src))].map(get)),
+    };
+  });
+  expect(found.start).toBe(found.here);
+  expect(found.manifest.type).toBe("application/manifest+json");
+  expect(found.icons).toHaveLength(4);
+  for (const i of found.icons) expect(i, i.url).toMatchObject({ ok: true, type: "image/png" });
+  expect(refused).toEqual([]);
+});

@@ -4,7 +4,9 @@ import { ApiError, api } from "./api";
 import { copyText } from "./clipboard";
 import { useApp } from "./store";
 import { ChannelLink, Copyright, Icon, Seg } from "./ui";
-import { Well } from "./Well";
+import { GO_MS } from "./gallery";
+import { GalleryScene } from "./GalleryScene";
+import type { Scene } from "./GalleryScene";
 import logo from "./logo.svg";
 
 /** The token in what the user pasted: a whole link, or just its 64 characters. */
@@ -49,6 +51,7 @@ export function Login({
   const [shake, setShake] = useState(0);
   const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const scene = useRef<Scene>(null);
   const still = low || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // The server said yes. Before the dashboard opens, check that the browser kept the
@@ -64,8 +67,8 @@ export function Login({
         return;
       }
       setLeaving(true);
-      // The dive into the well; the dashboard is loaded meanwhile. A still scene has no dive.
-      setTimeout(() => onSignedIn(csrf), still ? 0 : 620);
+      // On along the gallery to the light, if the scene is a living one; a still one has no way.
+      setTimeout(() => onSignedIn(csrf), scene.current?.go() ? GO_MS - 180 : still ? 0 : 260);
     },
     [onSignedIn, t, still],
   );
@@ -74,6 +77,7 @@ export function Login({
     setBusy(false);
     setShake((n) => n + 1);
     setError(message);
+    scene.current?.refuse();
     requestAnimationFrame(() => input.current?.focus());
   };
 
@@ -115,8 +119,8 @@ export function Login({
   const hint = mode === "link" ? (hasPassword ? t("login.linkHint") : t("login.noPassword")) : "";
 
   return (
-    <section id="login" className={`screen is-on ${leaving ? "is-diving" : ""}`} aria-labelledby="login-title">
-      <div className="login-pane">
+    <section id="login" className={`screen is-on ${leaving ? "is-leaving" : ""}`} aria-labelledby="login-title">
+      <GalleryScene ref={scene} night={theme === "night"} rtl={lang === "fa"} still={still} />
         <div className="login-top">
           <div className="brand">
             <img src={logo} alt="" />
@@ -139,6 +143,7 @@ export function Login({
           </div>
         </div>
 
+      <div className="login-card">
         <form className="login-form" onSubmit={submit} noValidate aria-busy={busy}>
         <div className="login-head">
           <h1 className="login-title" id="login-title">
@@ -179,6 +184,7 @@ export function Login({
                 onKeyDown={onKey}
                 onChange={(e) => {
                   setPassword(e.target.value);
+                  scene.current?.drop();
                   setError("");
                 }}
               />
@@ -198,6 +204,7 @@ export function Login({
                 aria-describedby="pw-err pw-hint"
                 onChange={(e) => {
                   setLinkText(e.target.value);
+                  scene.current?.drop();
                   setError("");
                   // A whole link pasted in needs no button.
                   if (!busy && !leaving && linkText === "" && tokenIn(e.target.value)) void signInWithLink(e.target.value);
@@ -246,7 +253,6 @@ export function Login({
         </form>
         <Copyright />
       </div>
-      <Well theme={theme} low={still} wrong={shake} />
     </section>
   );
 }

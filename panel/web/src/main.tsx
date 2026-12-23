@@ -7,6 +7,7 @@ import "./app.css";
 import "./kit.css";
 import "./screens.css";
 import "./tools.css";
+import "./motion.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
