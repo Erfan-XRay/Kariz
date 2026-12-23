@@ -10,8 +10,10 @@ needed: it is a Cloudflare Worker with a small database, both on the free plan.
    straight to the NOWPayments account.
 3. NOWPayments sends a signed notice when the payment is confirmed. It is counted once, and the
    message goes to a private Telegram chat and is then deleted here.
-4. Every hour `.github/workflows/goal.yml` copies the sum to `goal.json` on the branch `live-data`.
-   Panels read that file, so no server's address reaches the Worker.
+4. The Worker then starts `.github/workflows/goal.yml`, which copies the sum to `goal.json` on the
+   branch `live-data`. Panels read that file, so no server's address reaches the Worker. Every hour
+   the Worker looks whether the file is behind and starts it again; GitHub's own timer runs it too,
+   but can skip hours.
 
 ## Setting it up
 
@@ -37,11 +39,15 @@ npx wrangler secret put NOWPAYMENTS_API_KEY
 npx wrangler secret put NOWPAYMENTS_IPN_SECRET
 npx wrangler secret put TELEGRAM_TOKEN
 npx wrangler secret put TELEGRAM_CHAT
+npx wrangler secret put GITHUB_TOKEN
 ```
 
 - The API key and the IPN secret come from the NOWPayments dashboard. A payout wallet must be set there.
 - The token comes from [@BotFather](https://t.me/BotFather). Use a bot of its own, not a panel's.
 - `TELEGRAM_CHAT` is the number of your chat. Send the bot a message first: a bot cannot start a chat.
+- `GITHUB_TOKEN` is a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for
+  this repository only, with **Actions: Read and write** and nothing else. When it runs out, make a
+  new one; until then only GitHub's timer updates the file.
 
 Open the Worker's address and give a small amount. When it shows in `/goal.json` and in Telegram,
 write the address (`https://...`, no slash at the end) in `DONATE_URL` in `panel/src/donate.rs`.

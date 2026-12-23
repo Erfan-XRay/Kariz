@@ -23,12 +23,13 @@ function d1() {
 }
 
 const ORIGIN = "https://donate.test";
-let env, calls, gateway, telegram;
+let env, calls, gateway, telegram, file;
 
 beforeEach(() => {
   calls = [];
   gateway = 200;
   telegram = 200;
+  file = { version: "3.1", goal: 30, raised: 0 };
   env = {
     DB: d1(),
     GOALS: '[{"version":"3.1","usd":30}]',
@@ -42,6 +43,8 @@ beforeEach(() => {
     calls.push({ url, body: init?.body && JSON.parse(init.body) });
     if (url.endsWith("/invoice")) return Response.json({ id: "1", invoice_url: "https://nowpayments.io/payment/?iid=1" }, { status: gateway });
     if (url.includes("api.telegram.org")) return new Response("{}", { status: telegram });
+    if (url.endsWith("/goal.yml/dispatches")) return new Response(null, { status: 204 });
+    if (url.endsWith("/live-data/goal.json")) return Response.json(file);
     throw new Error(`unexpected ${url}`);
   };
 });
@@ -177,6 +180,30 @@ test("a note Telegram refused is sent by the hourly run, and unpaid donations ar
     [""],
   );
   assert.equal((await goal()).raised, 10);
+});
+
+test("what was paid is published at once, and again by the hourly run if the file is behind", async () => {
+  const starts = () => calls.filter((c) => c.url.endsWith("/goal.yml/dispatches"));
+  const hour = async () => {
+    let work;
+    await worker.scheduled({}, env, { waitUntil: (p) => (work = p) });
+    await work;
+  };
+  await post({ amount: "10" });
+  await ipn(notice());
+  await hour();
+  assert.equal(starts().length, 0, "nothing without a token");
+
+  env.GITHUB_TOKEN = "g";
+  await ipn(notice({ payment_status: "waiting" }));
+  assert.equal(starts().length, 0);
+  await ipn(notice());
+  assert.deepEqual(starts().map((c) => c.body), [{ ref: "main" }]);
+  await hour();
+  assert.equal(starts().length, 2, "the file still says 0");
+  file.raised = 10;
+  await hour();
+  assert.equal(starts().length, 2);
 });
 
 test("the pages, and no goal", async () => {

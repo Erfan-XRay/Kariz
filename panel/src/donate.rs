@@ -18,9 +18,8 @@ use crate::update::Version;
 pub const DONATE_URL: &str = "https://kariz-donate.erfanxrayz.workers.dev";
 
 const GOAL_URL: &str = "https://raw.githubusercontent.com/Erfan-XRay/Kariz/live-data/goal.json";
-const FRESH: i64 = 6 * 3600;
-/// After a look that failed, how long until the next.
-const RETRY: i64 = 30 * 60;
+/// How long until the next look, whether the last one worked or not.
+const FRESH: i64 = 30 * 60;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Goal {
@@ -75,7 +74,7 @@ fn fetch(url: &str) -> Result<Vec<u8>> {
 }
 
 impl Hub {
-    /// The goal, read again when it is a few hours old. A panel told not to look for updates by
+    /// The goal, read again when it is half an hour old. A panel told not to look for updates by
     /// itself does not ask for this either.
     pub async fn donation_goal(&self) -> Option<Goal> {
         if DONATE_URL.is_empty() || !self.update_auto() {
@@ -89,14 +88,11 @@ impl Hub {
         let mut seen = self.goal.lock().await;
         if at >= seen.next {
             let answer = tokio::task::spawn_blocking(move || fetch(url)).await;
-            match answer {
-                Ok(Ok(body)) => {
-                    seen.goal = parse(&body);
-                    seen.next = at + FRESH;
-                }
-                // GitHub out of reach: what was known stays.
-                _ => seen.next = at + RETRY,
+            // GitHub out of reach: what was known stays.
+            if let Ok(Ok(body)) = answer {
+                seen.goal = parse(&body);
             }
+            seen.next = at + FRESH;
         }
         seen.goal.clone().filter(|g| ahead(g, crate::version()))
     }

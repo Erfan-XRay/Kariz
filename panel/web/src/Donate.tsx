@@ -32,7 +32,7 @@ function store(key: string, value: string) {
   }
 }
 
-/** Where donations go and the open goal, asked again now and then (the panel keeps the answer for hours). */
+/** Where donations go and the open goal, asked again now and then (the panel keeps the answer for half an hour). */
 export function useDonate(enabled: boolean): Donate | null {
   const [donate, setDonate] = useState<Donate | null>(null);
   useEffect(() => {
