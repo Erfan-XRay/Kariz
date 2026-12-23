@@ -45,7 +45,8 @@ the sign-in is hardened.
    Every answer under the secret path now has `Cache-Control: no-store`, `X-Content-Type-Options`,
    `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a Content-Security-Policy (`default-src
    'none'` for the API; for the app, scripts, connections, fonts and styles only from itself, no
-   objects, no framing), HSTS, and cross-origin and permissions policies. The 404 for any other
+   objects, no framing; the one script inside the page, which sets its look before the first
+   paint, is allowed by its hash), HSTS, and cross-origin and permissions policies. The 404 for any other
    address is left exactly as nginx's.
 3. **The database's permissions depended on whoever started the panel.** It holds the agents' keys.
    It is now `0600` in a `0700` folder whatever the umask.
