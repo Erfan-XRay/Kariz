@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.0.2 - 2026-12-24
+
+A small release after 3.0.1 for the panel: how it opens, its Persian font, and the donation page. Nothing
+changes on the wire or in the config files, so your tunnels need no change and servers on 3.0.x and
+2.9.x keep working with it.
+
+- **No white flash when the panel opens.** A tab that opens while you are signed in no longer plays the
+  light of the sign-in walk, and the page has your theme, Night or Dawn, from its first moment.
+- **A loading screen with life in it.** It is part of the page itself, so on a slow connection you see it
+  at once, not an empty tab. When a file or the first request fails, it says so and has a button
+  to try again.
+- **Persian text is set in the Dastkhat font**, in the panel, the docs site and the live demo. Latin
+  text, addresses and ports keep their fonts, and the font file is smaller (95 KB instead of 128 KB).
+- **A donation shows in the panel sooner.** The panel looks at the goal every half hour instead of every
+  six hours.
+- **The donation button no longer ends in a blank tab.** This one is fixed on the donation page, so it
+  works for panels on older versions too.
+
 ## 3.0.1 - 2026-12-23
 
 A small release after 3.0.0 for the panel: the Map with many tunnels, mostly on a phone, and a landscape
