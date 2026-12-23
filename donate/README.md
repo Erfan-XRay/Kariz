@@ -54,7 +54,7 @@ what a goal got over its target goes on to the next. A donation made straight to
 seen; add it as `"extra"`, in dollars:
 
 ```toml
-GOALS = '[{"version":"3.1","usd":30,"extra":5},{"version":"3.2","usd":30}]'
+GOALS = '[{"version":"3.1","usd":20,"extra":5},{"version":"3.2","usd":20}]'
 ```
 
 A panel hides a goal once that release is installed. `GOALS = '[]'` closes the donations.

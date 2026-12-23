@@ -121,6 +121,8 @@ async function donate(request, env, origin) {
     });
     url = new URL(invoice.invoice_url);
     if (url.protocol !== "https:" || !/(^|\.)nowpayments\.io$/.test(url.hostname)) throw new Error("not an invoice address");
+    // The gateway answers `/payment/?iid=` with a redirect to plain http.
+    url.pathname = url.pathname.replace(/\/+$/, "");
   } catch (e) {
     console.error(`invoice: ${e.message}`);
     return again("gateway", 502);
@@ -128,7 +130,9 @@ async function donate(request, env, origin) {
   await env.DB.prepare("INSERT INTO donations (id, version, cents, kind, message, contact, panel, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(id, goal.version, form.cents, form.kind, form.message, form.contact, form.panel, now())
     .run();
-  return new Response(null, { status: 303, headers: { location: url.href, "referrer-policy": "no-referrer" } });
+  // A page that goes on by itself, not a redirect: browsers hold every redirect after a form to the
+  // form-action of the page it was on, and an http step at the gateway left people with a blank tab.
+  return page({ view: "leaving", form, next: url.href });
 }
 
 // ---------------------------------------------------------------- what was paid

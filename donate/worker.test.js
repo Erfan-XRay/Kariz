@@ -93,8 +93,10 @@ test("what a goal got over its target goes to the next", () => {
 
 test("a donation: to the gateway, counted once, told once, the note forgotten", async () => {
   const res = await post({ amount: "10", kind: "feature", message: "<b>dark</b> mode", contact: "@me", panel: "3.0.0" });
-  assert.equal(res.status, 303);
-  assert.equal(res.headers.get("location"), "https://nowpayments.io/payment/?iid=1");
+  assert.equal(res.status, 200);
+  const html = (await res.text()).replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c));
+  assert.ok(html.includes('content="0;url=https://nowpayments.io/payment?iid=1"'), "goes on by itself, without the slash");
+  assert.ok(html.includes('<a href="https://nowpayments.io/payment?iid=1"'), "and by hand");
   assert.equal(invoice().price_amount, 10);
   assert.ok(!JSON.stringify(invoice()).includes("dark"), "the note does not go to the gateway");
   assert.equal((await goal()).raised, 0);
@@ -139,7 +141,7 @@ test("two parts of one invoice are not worth more than the invoice", async () =>
 test("what is not an amount goes no further, and the smallest goes straight to the gateway", async () => {
   for (const amount of ["0.5", "x", "99999999"]) assert.equal((await post({ amount })).status, 400, amount);
   assert.equal(calls.length, 0);
-  assert.equal((await post({ amount: "1" })).status, 303);
+  assert.equal((await post({ amount: "1" })).status, 200);
   assert.equal(calls.length, 1);
 });
 

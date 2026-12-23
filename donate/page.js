@@ -5,6 +5,7 @@ const TEXT = {
   fa: {
     title: "حمایت از کاریز {v}",
     of: "{raised} از {goal}",
+    rule: "نسخه‌ی {v} وقتی منتشر می‌شود که این هدف پر شود.",
     amount: "مبلغ (دلار)",
     least: "حداقل $1، و بیشتر از آن هر چقدر دوست داشتید. ارز را در درگاه انتخاب می‌کنید. با مبلغ کم، بعضی‌ها مثل USDT روی TRC20 جلو نمی‌روند؛ آن وقت ارز دیگری را انتخاب کنید.",
     note: "پیامی هم دارید؟ (اختیاری)",
@@ -20,6 +21,9 @@ const TEXT = {
     slow: "تلاش‌ها زیاد شد. یک دقیقه‌ی دیگر دوباره امتحان کنید.",
     amountBad: "مبلغ را به دلار و با عدد بنویسید، مثل 5 یا 7.50.",
     gateway: "درگاه پرداخت جواب نداد. کمی بعد دوباره امتحان کنید.",
+    leaving: "در حال رفتن به درگاه پرداخت",
+    leavingText: "اگر درگاه خودش باز نشد، روی این لینک بزنید:",
+    open: "باز کردن درگاه",
     thanks: "ممنون از حمایت شما",
     thanksText: "پرداخت که در شبکه تأیید شود، به هدف اضافه می‌شود. می‌توانید این صفحه را ببندید.",
     closed: "الان هدفی باز نیست",
@@ -28,6 +32,7 @@ const TEXT = {
   en: {
     title: "Support Kariz {v}",
     of: "{raised} of {goal}",
+    rule: "{v} comes out once this goal is reached.",
     amount: "Amount (US dollars)",
     least: "$1 at least; above that, whatever you like. You choose the coin at the gateway; with a small amount some, like USDT on TRC20, do not go on: choose another one then.",
     note: "Anything to say? (optional)",
@@ -43,6 +48,9 @@ const TEXT = {
     slow: "Too many tries. Try again in a minute.",
     amountBad: "Write the amount in dollars, in digits, like 5 or 7.50.",
     gateway: "The payment gateway did not answer. Try again in a little while.",
+    leaving: "Going to the payment gateway",
+    leavingText: "If it does not open by itself, use this link:",
+    open: "Open the gateway",
     thanks: "Thank you",
     thanksText: "Once the network confirms the payment, it is added to the goal. You can close this page.",
     closed: "No goal is open now",
@@ -84,6 +92,7 @@ function formView({ goal, form: f, note }, t) {
   return `<h1>${title}</h1>
 <progress max="${goal.goal}" value="${Math.min(goal.raised, goal.goal)}" aria-label="${title}"></progress>
 <p>${t("of").replace("{raised}", () => usd(goal.raised)).replace("{goal}", () => usd(goal.goal))}</p>
+<p>${t("rule", { v: goal.version })}</p>
 ${note ? `<p class="note" role="alert">${t(note)}</p>` : ""}
 <form method="post" action="/">
 <input type="hidden" name="lang" value="${f.lang}"><input type="hidden" name="panel" value="${esc(f.panel)}">
@@ -108,8 +117,8 @@ export function page(state, status = 200) {
   const t = (key, vars = {}) => Object.entries(vars).reduce((s, [k, v]) => s.replace(`{${k}}`, () => esc(v)), TEXT[lang][key]);
   const site = `https://erfan-xray.github.io/Kariz/${lang === "fa" ? "fa/" : ""}`;
   const body =
-    state.view === "form" ? formView(state, t) : `<h1>${t(state.view)}</h1><p>${t(`${state.view}Text`)}</p><p><a href="${site}">Kariz</a></p>`;
-  const html = `<!doctype html><html lang="${lang}" dir="${lang === "fa" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Kariz</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
+    state.view === "form" ? formView(state, t) : `<h1>${t(state.view)}</h1><p>${t(`${state.view}Text`)}</p><p><a href="${state.next ? esc(state.next) : site}">${state.next ? t("open") : "Kariz"}</a></p>`;
+  const html = `<!doctype html><html lang="${lang}" dir="${lang === "fa" ? "rtl" : "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${state.next ? `<meta http-equiv="refresh" content="0;url=${esc(state.next)}">` : ""}<title>Kariz</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
   return new Response(html, {
     status,
     headers: {
@@ -117,9 +126,8 @@ export function page(state, status = 200) {
       "cache-control": "no-store",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
-      // The form is answered with a redirect to the gateway, which browsers hold to form-action too.
       "content-security-policy":
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://nowpayments.io https://*.nowpayments.io; base-uri 'none'; frame-ancestors 'none'",
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     },
   });
 }
