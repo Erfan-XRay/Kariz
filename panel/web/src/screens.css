@@ -11,11 +11,12 @@
 .scene-say h2 .dot { width: 10px; height: 10px; }
 .scene-say p { display: flex; flex-wrap: wrap; gap: 2px var(--sp-4); margin: 4px 0 0; font-size: var(--fs-sm); color: var(--text-3); }
 .scene-say p b { color: var(--text-2); font-weight: 600; font-variant-numeric: var(--nums); }
-.scene-rate { display: flex; align-items: flex-end; gap: var(--sp-5); }
+.scene-rate { display: grid; grid-template-columns: repeat(2, minmax(170px, auto)); gap: var(--sp-6); }
 .scene-rate .big { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-3xl); font-weight: 600; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: var(--nums); }
+[dir="rtl"] .scene-rate .big { justify-content: flex-end; }
 .scene-rate .big .unit { font-size: var(--fs-md); font-weight: 500; letter-spacing: 0; color: var(--text-3); }
 .scene-rate .cap { display: block; margin-bottom: 8px; font-size: var(--fs-sm); color: var(--text-3); }
-.scene-rate .spark { width: 140px; height: 44px; }
+.scene-rate .spark { height: 36px; margin-top: 10px; }
 .map-band { position: relative; }
 #map { display: block; width: 100%; height: 360px; }
 
@@ -218,7 +219,7 @@
   .arr-row .pill { width: 24px; min-width: 0; padding: 0; justify-content: center; font-size: 0; gap: 0; }
 }
 
-/* the ways a Smart tunnel may reach its server, in order */
+/* the ways a smart tunnel may reach its server, in order */
 .paths { display: grid; gap: var(--sp-3); }
 .paths .arr-hint, .paths .arr-list { max-width: 640px; }
 .paths .arr-row { height: 56px; }
@@ -644,9 +645,8 @@
 
 @media (max-width: 767px) {
   .scene-head { padding: var(--sp-4) var(--sp-4) var(--sp-2); gap: var(--sp-4); }
-  .scene-rate { width: 100%; justify-content: space-between; }
-  .scene-rate .big { font-size: 2.5rem; }
-  .scene-rate .spark { width: 110px; }
+  .scene-rate { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); }
+  .scene-rate .big { font-size: 2rem; }
   #map { height: 300px; }
   .att-top { padding: var(--sp-4); }
   .dash-side { grid-template-columns: 1fr; gap: var(--sp-4); }

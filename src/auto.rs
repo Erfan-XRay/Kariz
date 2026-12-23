@@ -1,4 +1,4 @@
-//! `transport = "auto"` (*Smart* in the panel): one tunnel that keeps working when a network
+//! `transport = "auto"` (*smart* in the panel): one tunnel that keeps working when a network
 //! stalls one way of getting through.
 //!
 //! The accepting side listens on all of [`KINDS`] at once: `tcpmux` on TCP port P, `kcp` on

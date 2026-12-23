@@ -128,22 +128,29 @@
 .goal-bed i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(to right, var(--water-deep), var(--water)); transition: width var(--dur-long) var(--ease-water); }
 [dir="rtl"] .goal-bed i { background: linear-gradient(to left, var(--water-deep), var(--water)); }
 .goal-sums { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: var(--nums); }
-.goal-card { position: relative; flex: none; margin: 0 0 var(--sp-3); border-radius: var(--r-3); background: var(--stratum-1); }
+.goal-card { flex: none; margin: 0 0 var(--sp-3); border-radius: var(--r-3); background: var(--stratum-1); }
 .goal-open { display: grid; gap: var(--sp-2); width: 100%; padding: var(--sp-3); border: 0; border-radius: inherit; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; transition: background var(--dur-micro); }
 .goal-open:hover { background: var(--hover); }
-.goal-open b { padding-inline-end: 24px; font-size: var(--fs-sm); font-weight: 600; }
+.goal-open b { font-size: var(--fs-sm); font-weight: 600; }
 .goal-go { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--accent-strong); }
 [dir="rtl"] .goal-go svg { transform: scaleX(-1); }
-.goal-x { position: absolute; top: 4px; inset-inline-end: 4px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r-2); background: none; color: var(--text-3); cursor: pointer; }
-.goal-x:hover { color: var(--text); background: var(--hover); }
 .set-row .goal { max-width: 320px; margin-top: var(--sp-3); }
 .donate-form, .donate-note { display: grid; gap: var(--sp-4); }
 .donate-form p { margin: 0; }
 .donate-form a { color: var(--accent); }
 #set-upd { display: grid; gap: var(--sp-5); }
 .donate-note > .seg { justify-self: start; max-width: 100%; }
-/* the menu's own items come first: no card on a narrow rail or a short screen */
-@media (max-width: 1179px), (max-height: 759px) { .goal-card { display: none; } }
+/* Where the menu is short of room the card stays and the picture of the flow makes way. */
+@media (max-width: 1179px), (max-height: 759px) { .goal-card + .rail-flow { display: none; } }
+@media (max-height: 599px) { .goal-go { display: none; } }
+/* the narrow menu: a word, the channel and the sums under each other */
+@media (max-width: 1179px) {
+  .goal-open { padding: var(--sp-2) 6px; gap: 6px; text-align: center; }
+  .goal-open b, .goal-open .goal-sums { font-size: 11px; line-height: 1.4; }
+  .goal-go { display: none; }
+}
+/* a phone's bar has no room: the goal is in its More sheet */
+@media (max-width: 767px) { .goal-card { display: none; } }
 
 /* ---- stillness ---- */
 .is-low :is(.qdig *, .skeleton i, .skeleton i::after, .wave, .dot, .live i, .page > *, .page > * > *, tr, .t-row, .att-list li, .page-title > *), .is-low #app.is-rising::after { animation: none !important; }

@@ -24,9 +24,10 @@ import { Card, CodeBlock, CopyValue, Dialog, Icon, Menu, Odo, QanatLoader, Seg, 
 
 const stateKey = { up: "st.up", down: "st.down", off: "st.off" } as const;
 
-// The total throughput of the last few minutes, kept while the panel is open (every reading
-// of the servers adds one), for the small line under the big number.
+// The total throughput and connections of the last few minutes, kept while the panel is open
+// (every reading of the servers adds one), for the small lines under the big numbers.
 const throughput: number[] = [];
+const connections: number[] = [];
 let lastReading: ServerInfo[] | null = null;
 
 /** "**2** of 3 servers" with its numbers set strong. */
@@ -54,6 +55,8 @@ export function MapPage({
   // The scene reads the latest data and settings without restarting.
   const data = useRef<MapData>({ servers: [], tunnels: [] });
   const lowRef = useRef(low);
+  const hint = useRef("");
+  hint.current = t("map.hint");
   const nav = useRef(navigate);
   nav.current = navigate;
   data.current = {
@@ -82,6 +85,7 @@ export function MapPage({
       palette: paletteNow,
       low: () => lowRef.current,
       rtl: () => document.documentElement.dir === "rtl",
+      hint: () => hint.current,
       onHover: setTip,
       onOpen: (hit) => nav.current(hit.kind === "tunnel" ? { page: "tunnels", tunnel: hit.id } : { page: "servers" }),
     });
@@ -90,13 +94,17 @@ export function MapPage({
 
   const up = tunnels.filter((x) => x.state === "up");
   const total = up.reduce((n, x) => n + x.rate, 0);
+  const conns = up.reduce((n, x) => n + x.connections, 0);
   if (loaded && servers !== lastReading) {
     lastReading = servers;
     throughput.push(total);
-    if (throughput.length > 72) throughput.shift();
+    connections.push(conns);
+    if (throughput.length > 72) {
+      throughput.shift();
+      connections.shift();
+    }
   }
   const rate = rateParts(total);
-  const conns = up.reduce((n, x) => n + x.connections, 0);
   const online = servers.filter((s) => s.online);
   const offline = servers.filter((s) => !s.online);
   const hot = online.filter((s) => (s.health?.cpu_pct ?? 0) > 85);
@@ -107,6 +115,10 @@ export function MapPage({
   const hoveredServer = tip?.kind === "server" ? servers.find((s) => s.id === tip.id) : undefined;
   const hoveredTunnel = tip?.kind === "tunnel" ? tunnels.find((x) => x.name === tip.id) : undefined;
   const bandW = band.current?.clientWidth ?? 800;
+  const bandH = band.current?.clientHeight ?? 360;
+  // Above the pointer in the lower half of the map, and for a server chosen with a finger, so
+  // its tunnels stay in sight.
+  const tipUp = !!tip && (tip.y > bandH / 2 || (tip.touch && tip.kind === "server"));
 
   if (!loaded) {
     return (
@@ -236,7 +248,6 @@ export function MapPage({
             <p>
               <span>{rich(t("say.servers", { n: num(online.length), all: num(servers.length) }))}</span>
               <span>{rich(t("say.tunnels", { n: num(up.length), all: num(tunnels.length) }))}</span>
-              <span>{rich(t("say.conns", { n: num(conns) }))}</span>
             </p>
           </div>
           {tunnels.length > 0 && (
@@ -247,15 +258,22 @@ export function MapPage({
                   <Odo value={num(rate.value, rate.decimals)} />
                   <span className="unit">{rate.unit}</span>
                 </span>
+                <Sparkline values={throughput} />
               </div>
-              <Sparkline values={throughput} />
+              <div>
+                <span className="cap">{t("m.conns")}</span>
+                <span className="big" dir="ltr">
+                  <Odo value={num(conns)} />
+                </span>
+                <Sparkline values={connections} />
+              </div>
             </div>
           )}
         </header>
         <div className="map-band" ref={band}>
           <canvas id="map" ref={canvas} role="img" aria-label={t("nav.map")} aria-describedby="map-alt" />
           {tip && (hoveredServer || hoveredTunnel) && (
-            <div className="map-tip is-on" style={{ left: Math.max(8, Math.min(tip.x + 16, bandW - 250)), top: tip.y + 16 }}>
+            <div className="map-tip is-on" style={{ left: Math.max(8, Math.min(tip.x + 16, bandW - 250)), ...(tipUp ? { bottom: bandH - tip.y + 16 } : { top: tip.y + 16 }) }}>
               {hoveredServer && (
                 <>
                   <b>
@@ -310,7 +328,7 @@ export function MapPage({
                     </span>
                   </div>
                   {hoveredTunnel.error && hoveredTunnel.state !== "up" && <div className="tip-err">{hoveredTunnel.error}</div>}
-                  <div className="tip-foot">{t("map.clickOpen")}</div>
+                  <div className="tip-foot">{t(tip.touch ? "map.tapOpen" : "map.clickOpen")}</div>
                 </>
               )}
             </div>

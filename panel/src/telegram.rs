@@ -798,7 +798,7 @@ pub mod text {
     /// A transport as the panel names it.
     fn transport_name(core: &str) -> &str {
         match core {
-            "auto" => "Smart",
+            "auto" => "smart",
             "tcpmux" => "tcp",
             other => other,
         }

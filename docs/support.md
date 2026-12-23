@@ -40,8 +40,8 @@ before you send.
 
 The panel's menu can show a goal for the next release. **Support** there takes any amount from $1 and
 goes on, in a new tab, to the NOWPayments gateway; you can add a message, such as a feature you would
-like. What is given over a goal counts for the next one. The × on the card hides it, and
-**Settings > Updates** keeps the way in.
+like. What is given over a goal counts for the next one. On a phone
+it is under **More**, and **Settings > Updates** has a way in too.
 
 ## Other ways to help
 
