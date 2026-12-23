@@ -7,10 +7,10 @@ import { linkWithAddress } from "./GreChoice";
 import { useApp } from "./store";
 import { Icon } from "./ui";
 
-/** The most addresses a Smart tunnel tries (the core's `remote` and three more). */
+/** The most addresses a smart tunnel tries (the core's `remote` and three more). */
 export const MAX_PATHS = 4;
 
-/** The addresses of a Smart tunnel, the preferred one first: none empty, none twice. */
+/** The addresses of a smart tunnel, the preferred one first: none empty, none twice. */
 export const pathsOf = (first: string, others: string[]): string[] => [...new Set([first, ...others].map((x) => x.trim().replace(/^\[(.*)\]$/, "$1")).filter(Boolean))];
 
 /** An address as it was typed, cleaned: an IPv4 or IPv6 one, or a host name, with no port; null for anything else. */
@@ -21,7 +21,7 @@ export function cleanHost(text: string): string | null {
 }
 
 /**
- * The ways a Smart tunnel may reach the accepting server, to put in order: its IPv4 and IPv6 addresses, and
+ * The ways a smart tunnel may reach the accepting server, to put in order: its IPv4 and IPv6 addresses, and
  * its end of a private network between the two servers. The first that works is used, and the tunnel goes back
  * to an earlier one when that works again.
  */

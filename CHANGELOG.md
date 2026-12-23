@@ -1,11 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **The Map stays readable with many tunnels.** With more than ten, the tunnels share levels, the map
+  grows taller, and the names are no longer drawn over each other: choose a server to see its tunnels
+  with their names and speeds, or a tunnel to see its details. A broken tunnel always has its name.
+- **On a phone, tapping the Map works**: the first tap shows the details, the second opens the page.
+- **The Map has a line for the connections too**, next to the traffic, each right under its number.
+- **The donation goal stays in the menu.** Its card has no × any more, and it also shows in smaller
+  windows, where it used to be left out.
+- **The `smart` transport is written with a small s everywhere**, like the names of the others.
+
 ## 3.0.0 - 2026-12-23
 
 The stable release after 2.9.1, with everything of
 [3.0.0-beta.1](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#300-beta1---2026-12-23) and
 [3.0.0-beta.2](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#300-beta2---2026-12-23), and a donation goal. The panel is
-designed again from the sign-in page on, for desktop and phone, and a Smart tunnel moves between
+designed again from the sign-in page on, for desktop and phone, and a smart tunnel moves between
 several addresses. Nothing changes on the wire or in the config files, so servers on 2.9.x keep
 working with it and your tunnels need no change. As for every major version, the panel asks you to
 confirm the update.
@@ -20,12 +31,12 @@ confirm the update.
 - **Made for the phone too.** The pages are in a bar at the bottom, dialogs come up from the bottom, and
   on the home screen the panel has its icon and opens like an app
   ([Using the panel](https://github.com/Erfan-XRay/Kariz/blob/main/docs/using-the-panel.md#handy-things)).
-- **The `auto` transport is now *Smart* in the panel, and can have several addresses in your order**: the
+- **The `auto` transport is now *smart* in the panel, and can have several addresses in your order**: the
   server's IPv6, its IPv4, its address on a private network. When one stops the tunnel goes on over the
   next, and comes back when the better one holds again. In the config file it is still
   `transport = "auto"`, with `tunnel.fallback_remotes`
   ([More than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
-- **Smart leaves a bad way sooner.** A transport that connects and drops every time is put aside, and one
+- **smart leaves a bad way sooner.** A transport that connects and drops every time is put aside, and one
   that does not answer in two seconds no longer holds the next one up. Telegram tells you about a move.
 - **A donation goal for the next release, in the menu.** A small card says how much was given for it;
   "Support" takes any amount from $1 up to the payment gateway, with a message if you like (a feature you
@@ -64,7 +75,7 @@ logo and an icon for your phone's home screen. Nothing changes on the wire or in
 ## 3.0.0-beta.1 - 2026-12-23
 
 A beta of 3.0.0: the panel is designed again from the sign-in page on, for desktop and phone, and a
-Smart tunnel moves between several addresses. It is a major version for the new panel; nothing
+smart tunnel moves between several addresses. It is a major version for the new panel; nothing
 changes on the wire or in the config files, so servers on 2.9.x keep working with it and your
 tunnels need no change. The panel offers betas on the beta channel only and, as for every major
 version, asks you to confirm.
@@ -84,19 +95,19 @@ version, asks you to confirm.
   the bottom, and the settings are a list with one part at a time. Each part has its own address
   (`#/settings/upd`).
 - **Pasting a whole sign-in link** in the sign-in page signs you in at once.
-- **The `auto` transport is now *Smart* in the panel.** It is the same transport: `transport =
+- **The `auto` transport is now *smart* in the panel.** It is the same transport: `transport =
   "auto"` stays in the config file, and tunnels you have need no change.
-- **A Smart tunnel can have several addresses, in your order.** Put the server's IPv6, its IPv4 and
+- **A smart tunnel can have several addresses, in your order.** Put the server's IPv6, its IPv4 and
   its address on a private network in a list and drag them into the order you prefer. When the
   first stops, the tunnel goes on over the next. In the config file it is
   `tunnel.fallback_remotes`. Only the server that connects needs this version
   ([More than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
 - **It comes back to the better way.** After a move, the ways before it are tried every 10 minutes,
   and one that holds for 30 seconds is used again. Open connections are not cut.
-- **Fixed: Smart stayed on a transport that connected and then dropped every time.** Two quick drops
+- **Fixed: smart stayed on a transport that connected and then dropped every time.** Two quick drops
   in a row now put that way aside for 10 minutes, longer each time up to 2 hours.
 - **Faster moves.** A way that does not answer in two seconds no longer holds the next one up.
-- **Telegram tells you when a Smart tunnel moved**, from which transport and address to which. The
+- **Telegram tells you when a smart tunnel moved**, from which transport and address to which. The
   tunnel's page marks the address in use, and so does `kariz status`.
 
 ## 2.9.1 - 2026-12-20

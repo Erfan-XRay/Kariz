@@ -691,7 +691,11 @@ export function Sparkline({ values, className = "" }: { values: number[]; classN
   const W = 120;
   const H = 32;
   const top = Math.max(...values, 0.0001);
-  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 2 - (v / top) * (H - 6)]);
+  // It shows the change, not the amount (the number is next to it): from zero, thousands of
+  // connections that come and go by a few dozen are a flat line. The range is never under a
+  // fifth of the amount, so a ripple does not look like a storm.
+  const low = Math.max(0, Math.min(...values, top * 0.8) - top * 0.1);
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 2 - ((v - low) / (top - low)) * (H - 6)]);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
   return (
     <svg className={`spark ${className}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">

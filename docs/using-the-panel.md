@@ -44,7 +44,7 @@ step you have been through opens again with a click on its number:
 |---|---|
 | **Servers** | the *entry* (where your users connect) and the *exit* (which reaches the real services). With two servers online both are picked for you, and **Swap** turns them around. The name is made from the two, change it if you like |
 | **Ports** | what the entry opens for your users: `443, 8080-8090, 2053=53`, TCP, UDP or both, or one click for a VPN |
-| **Connection** | the transport, each with what it is good for; the direction, *reverse* (the exit dials the entry; the exit opens no port) or *direct*; the profile. The address and the port the two meet at are filled in and shown on one line; **Change** opens them. A *Smart* tunnel takes up to four addresses, in the order you prefer: IPv4, IPv6, a private network ([how it moves between them](transports.md#more-than-one-address)) |
+| **Connection** | the transport, each with what it is good for; the direction, *reverse* (the exit dials the entry; the exit opens no port) or *direct*; the profile. The address and the port the two meet at are filled in and shown on one line; **Change** opens them. A *smart* tunnel takes up to four addresses, in the order you prefer: IPv4, IPv6, a private network ([how it moves between them](transports.md#more-than-one-address)) |
 | **Build** | a review, each part with a way back to it, then the panel builds both sides and shows every step |
 
 What most tunnels never change waits under **More options** at the foot of a step, with a line
@@ -74,10 +74,11 @@ step failed and why. You cannot end with half a tunnel.
 - **Map:** the overview. First **Needs attention**, when there is something (a broken tunnel, a tunnel
   that is connected but lets no user through, one whose streams are nearly all taken, an offline
   server, a busy CPU, servers behind on the version, each with a button to go there). Then the state of
-  everything in one sentence, the throughput with a line of the last minutes, and the map: each server
+  everything in one sentence, the throughput and the connections with a line of the last minutes each, and the map: each server
   is a well; each tunnel is a channel, with its name and its rate now. Flowing water is traffic, a
   dashed empty channel is a stopped tunnel, a red pulse is a broken one. Hover for details, click a
-  tunnel to open it. Under the map: the tunnels and every server's load. The menu shows how many
+  tunnel to open it; on a phone, tap once for the details and again to open. With more than ten tunnels
+  the names show when you choose a server or a tunnel. Under the map: the tunnels and every server's load. The menu shows how many
   servers and tunnels need a hand on every page.
 - **The top bar** says *Live* while the panel answers. If it stops answering, a notice says
   so and the page keeps the last numbers until it is back.

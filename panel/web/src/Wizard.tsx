@@ -121,7 +121,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   // only and never over a private network: every IPv4 address.
   const [netId, setNetId] = useState("");
   const paqet = transport === "paqet";
-  // A Smart tunnel can have more addresses to dial: the ones after `dialHost`, in order.
+  // A smart tunnel can have more addresses to dial: the ones after `dialHost`, in order.
   const [others, setOthers] = useState<string[]>([]);
   const smart = transport === "auto" && !netId;
   const paths = smart ? pathsOf(dialHost, others) : [dialHost];

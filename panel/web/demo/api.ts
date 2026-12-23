@@ -46,7 +46,7 @@ function find(name: string): w.Tunnel {
   return x;
 }
 
-/** The transport a Smart tunnel settles on, and how much a new tunnel comes to carry. */
+/** The transport a smart tunnel settles on, and how much a new tunnel comes to carry. */
 const settle = (r: PairRequest) => (r.transport === "auto" ? "tcpmux" : null);
 
 const portOf = (addr: string) => addr.slice(addr.lastIndexOf(":") + 1);

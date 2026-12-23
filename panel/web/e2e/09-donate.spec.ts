@@ -64,14 +64,13 @@ test("the goal is in the menu, and the form goes out in a tab of its own", async
   expect(sent!.get("panel")).toMatch(/^\d+\.\d+\.\d+/);
 });
 
-test("a hidden goal stays hidden, and the settings keep the way in", async ({ page }) => {
+test("the goal stays in the menu, and the settings have a way in too", async ({ page }) => {
   await withGoal(page, GOAL);
+  // closed in an older version, which had a button for it
+  await page.addInitScript((v) => localStorage.setItem("kariz.goalHidden", v), GOAL.version);
   await signIn(page);
-  await page.getByRole("button", { name: "Hide this goal" }).click();
-  await expect(page.locator(".goal-card")).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator(".rail-flow")).toBeVisible();
-  await expect(page.locator(".goal-card")).toHaveCount(0);
+  await expect(page.locator(".goal-card")).toBeVisible();
+  await expect(page.locator(".goal-card button")).toHaveCount(1);
   await page.goto(`${readStack().base}#/settings/upd`);
   await page.getByRole("button", { name: "Support", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("Support Kariz 99.1");
@@ -82,12 +81,19 @@ test("the menu keeps its shape on small screens, and a phone has it under More",
   await signIn(page, { lang: "fa" });
   await expect(page.locator(".goal-card")).toContainText("هدف نسخه‌ی 99.1");
   await expect(page.locator(".goal-card")).toContainText("هدف کامل شد");
-  // Nothing in the menu has to be scrolled to.
-  for (const height of [800, 760, 700]) {
-    await page.setViewportSize({ width: 1280, height });
-    expect(await page.locator(".rail").evaluate((el) => el.scrollHeight - el.clientHeight), `${height}`).toBeLessThanOrEqual(0);
+  // It is always there, and nothing in the menu has to be scrolled to.
+  for (const [width, height] of [
+    [1280, 800],
+    [1280, 760],
+    [1280, 700],
+    [1280, 600],
+    [1024, 768],
+    [800, 700],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator(".goal-card")).toBeInViewport({ ratio: 1 });
+    expect(await page.locator(".rail").evaluate((el) => el.scrollHeight - el.clientHeight), `${width}x${height}`).toBeLessThanOrEqual(0);
   }
-  await expect(page.locator(".goal-card")).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator(".goal-card")).toBeHidden();
   await page.locator(".rail-more").click();

@@ -19,7 +19,7 @@ Unknown keys are errors, so a typo is caught rather than ignored.
 
 | Key | Values | Default | Notes |
 |---|---|---|---|
-| `transport` | `tcp`, `tcpmux`, `ws`, `wss`, `quic`, `kcp`, `paqet`, `auto` | `tcp` | Same on both sides. `auto` is *Smart* in the panel. See [Transports](transports.md). |
+| `transport` | `tcp`, `tcpmux`, `ws`, `wss`, `quic`, `kcp`, `paqet`, `auto` | `tcp` | Same on both sides. `auto` is *smart* in the panel. See [Transports](transports.md). |
 | `listen` | `host:port` | | Listening side: entry in reverse mode, exit in direct mode. |
 | `remote` | `host:port` | | Dialing side: the other side's address (or a CDN edge). Resolved on every attempt. |
 | `fallback_remotes` | up to 3 `host:port` | none | Dialing side of `auto`: other addresses of the same server, in the order they are tried after `remote` ([more than one address](transports.md#more-than-one-address)). From 3.0. |

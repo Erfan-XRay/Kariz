@@ -234,11 +234,11 @@ servers. Good to know:
 2. **Ports:** what the entry opens: `443, 8080-8090, 2053=53`, with TCP, UDP or both. Under
    **More options**: the host the exit reaches them at (default `127.0.0.1`), a limit of
    connections per user address, UDP clients per port, and PROXY protocol.
-3. **Connection:** the transport ([Smart](transports.md#smart-auto), `tcp`, `ws`, `wss`, `quic`,
+3. **Connection:** the transport ([smart](transports.md#smart-auto), `tcp`, `ws`, `wss`, `quic`,
    `kcp`, `paqet`), the direction, *reverse* (the exit dials the entry, so the exit opens no port)
    or *direct* (the entry dials the exit), and the profile (`balanced`, `ultraspeed`, `gaming`).
    Under them is the address and the port the accepting side is reached at, filled in; **Change**
-   opens them. A *Smart* tunnel takes up to four addresses: IPv4, IPv6, or the server's address on a
+   opens them. A *smart* tunnel takes up to four addresses: IPv4, IPv6, or the server's address on a
    private network, in the order you put them ([more than one address](transports.md#more-than-one-address)).
    There you can also tick **Use a private network (GRE or VXLAN)**, and the tunnel runs over private
    addresses the panel hands out ([networks.md](networks.md)). Under **More options**: the encryption,
