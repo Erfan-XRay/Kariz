@@ -6,8 +6,8 @@ For the maintainer: how the goal in the panel's menu is counted, and how to run 
 needed: it is a Cloudflare Worker with a small database, both on the free plan.
 
 1. The panel's form (or the Worker's own page) posts an amount and an optional message here.
-2. The Worker looks up the smallest payment NOWPayments takes, makes an invoice for the amount and
-   sends the browser to it. The money goes straight to the NOWPayments account.
+2. The Worker makes a NOWPayments invoice for the amount and sends the browser to it. The money goes
+   straight to the NOWPayments account.
 3. NOWPayments sends a signed notice when the payment is confirmed. It is counted once, and the
    message goes to a private Telegram chat and is then deleted here.
 4. Every hour `.github/workflows/goal.yml` copies the sum to `goal.json` on the branch `live-data`.

@@ -12,9 +12,6 @@ const MAX_CONTACT = 100;
 const MAX_USD = 1_000_000;
 const KINDS = ["feature", "bug", "other"];
 
-/** The coins whose smallest payment is looked up before someone is sent to pay. */
-const COINS = { usdttrc20: "USDT (TRC20)", usdtbsc: "USDT (BSC)", trx: "TRX", ton: "TON", ltc: "LTC", btc: "BTC" };
-
 const now = () => Math.floor(Date.now() / 1000);
 
 // ---------------------------------------------------------------- goals
@@ -77,8 +74,6 @@ function readForm(data) {
     message,
     contact: message ? clip(data.get("contact"), MAX_CONTACT) : "",
     panel: /^[\w.-]{1,30}$/.test(panel) ? panel : "",
-    /** The amount (in cents) the reader was already told does not work with every coin. */
-    seen: String(data.get("seen") ?? ""),
   };
 }
 
@@ -92,29 +87,6 @@ async function nowpayments(env, path, init = {}) {
   return res.json();
 }
 
-let mins = { at: 0, list: [] };
-
-/** For the tests. */
-export function forgetMinimums() {
-  mins = { at: 0, list: [] };
-}
-
-/** The smallest payment of each coin right now, in dollars. Coins that did not answer are left out. */
-async function minimums(env) {
-  if (now() - mins.at < 600) return mins.list;
-  const answers = await Promise.allSettled(
-    Object.keys(COINS).map(async (coin) => {
-      const r = await nowpayments(env, `/min-amount?currency_from=${coin}&fiat_equivalent=usd`);
-      const usd = Number(r.fiat_equivalent);
-      if (!(usd > 0)) throw new Error("no minimum");
-      return { coin: COINS[coin], usd };
-    }),
-  );
-  const list = answers.filter((a) => a.status === "fulfilled").map((a) => a.value);
-  if (list.length) mins = { at: now(), list };
-  return list;
-}
-
 async function donate(request, env, origin) {
   if (Number(request.headers.get("content-length") ?? 0) > 64 * 1024) return new Response("too large", { status: 413 });
   let form;
@@ -125,23 +97,12 @@ async function donate(request, env, origin) {
   }
   const goal = await goalNow(env);
   if (!goal) return page({ view: "closed", form }, 404);
-  const again = (note, status = 400, seen = "") => page({ view: "form", goal, form, note, seen }, status);
+  const again = (note, status = 400) => page({ view: "form", goal, form, note }, status);
   if (env.LIMIT && !(await env.LIMIT.limit({ key: request.headers.get("cf-connecting-ip") ?? "?" })).success) {
-    return again({ key: "slow" }, 429);
+    return again("slow", 429);
   }
-  if (form.cents === null || form.cents > MAX_USD * 100) return again({ key: "amountBad" });
-  if (form.cents < 100) return again({ key: "least" });
-
-  const list = await minimums(env);
-  const fits = list.filter((m) => m.usd * 100 <= form.cents);
-  if (list.length && !fits.length) {
-    const least = list.reduce((a, b) => (b.usd < a.usd ? b : a));
-    return again({ key: "tooSmall", usd: (Math.ceil(least.usd * 100) / 100).toFixed(2), coins: least.coin });
-  }
-  if (fits.length < list.length && form.seen !== String(form.cents)) {
-    const coins = fits.map((m) => m.coin).join(form.lang === "fa" ? "، " : ", ");
-    return again({ key: "someCoins", coins }, 200, String(form.cents));
-  }
+  if (form.cents === null || form.cents > MAX_USD * 100) return again("amountBad");
+  if (form.cents < 100) return again("least");
 
   const id = `goal-${goal.version}-${crypto.randomUUID().replaceAll("-", "")}`;
   let url;
@@ -162,7 +123,7 @@ async function donate(request, env, origin) {
     if (url.protocol !== "https:" || !/(^|\.)nowpayments\.io$/.test(url.hostname)) throw new Error("not an invoice address");
   } catch (e) {
     console.error(`invoice: ${e.message}`);
-    return again({ key: "gateway" }, 502);
+    return again("gateway", 502);
   }
   await env.DB.prepare("INSERT INTO donations (id, version, cents, kind, message, contact, panel, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(id, goal.version, form.cents, form.kind, form.message, form.contact, form.panel, now())

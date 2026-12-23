@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
-import worker, { centsOf, currentGoal, forgetMinimums, worth } from "./worker.js";
+import worker, { centsOf, currentGoal, worth } from "./worker.js";
 
 /** Cloudflare's D1, over a SQLite in memory. */
 function d1() {
@@ -23,12 +23,11 @@ function d1() {
 }
 
 const ORIGIN = "https://donate.test";
-let env, calls, mins, telegram;
+let env, calls, gateway, telegram;
 
 beforeEach(() => {
-  forgetMinimums();
   calls = [];
-  mins = () => 0.5;
+  gateway = 200;
   telegram = 200;
   env = {
     DB: d1(),
@@ -41,8 +40,7 @@ beforeEach(() => {
   globalThis.fetch = async (url, init) => {
     url = String(url);
     calls.push({ url, body: init?.body && JSON.parse(init.body) });
-    if (url.includes("/min-amount")) return Response.json({ fiat_equivalent: mins(new URL(url).searchParams.get("currency_from")) });
-    if (url.endsWith("/invoice")) return Response.json({ id: "1", invoice_url: "https://nowpayments.io/payment/?iid=1" });
+    if (url.endsWith("/invoice")) return Response.json({ id: "1", invoice_url: "https://nowpayments.io/payment/?iid=1" }, { status: gateway });
     if (url.includes("api.telegram.org")) return new Response("{}", { status: telegram });
     throw new Error(`unexpected ${url}`);
   };
@@ -138,31 +136,21 @@ test("two parts of one invoice are not worth more than the invoice", async () =>
   assert.equal(worth({ payment_status: "finished", price_currency: "eur", price_amount: 5 }), null);
 });
 
-test("what cannot be paid is said before the gateway", async () => {
+test("what is not an amount goes no further, and the smallest goes straight to the gateway", async () => {
   for (const amount of ["0.5", "x", "99999999"]) assert.equal((await post({ amount })).status, 400, amount);
-  mins = () => 4;
-  let res = await post({ amount: "1", lang: "en", message: 'a "quote" <script>' });
-  let html = await res.text();
-  assert.equal(res.status, 400);
-  assert.match(html, /\$4\.00 \(with/);
-  assert.ok(html.includes("&#60;script&#62;") && !html.includes("<script"));
-
-  forgetMinimums();
-  mins = (coin) => (coin === "btc" ? 9 : 0.4);
-  res = await post({ amount: "5", lang: "en" });
-  html = await res.text();
-  assert.equal(res.status, 200);
-  assert.match(html, /only with: USDT \(TRC20\), /);
-  assert.match(html, /name="seen" value="500"/);
-  assert.ok(!calls.some((c) => c.url.endsWith("/invoice")));
-  assert.equal((await post({ amount: "5", seen: "500" })).status, 303);
+  assert.equal(calls.length, 0);
+  assert.equal((await post({ amount: "1" })).status, 303);
+  assert.equal(calls.length, 1);
 });
 
-test("no minimums is no reason to stop someone", async () => {
-  mins = () => {
-    throw new Error("down");
-  };
-  assert.equal((await post({ amount: "5" })).status, 303);
+test("a gateway that is down keeps what was written, as text", async () => {
+  gateway = 500;
+  const res = await post({ amount: "5", lang: "en", message: 'a "quote" <script>' });
+  const html = await res.text();
+  assert.equal(res.status, 502);
+  assert.match(html, /did not answer/);
+  assert.ok(html.includes("&#60;script&#62;") && !html.includes("<script"));
+  assert.equal(env.DB.raw.prepare("SELECT count(*) AS n FROM donations").get().n, 0);
 });
 
 test("one address cannot make invoices without end", async () => {

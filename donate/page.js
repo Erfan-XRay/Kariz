@@ -6,7 +6,7 @@ const TEXT = {
     title: "حمایت از کاریز {v}",
     of: "{raised} از {goal}",
     amount: "مبلغ (دلار)",
-    least: "حداقل $1، و بیشتر از آن هر چقدر دوست داشتید.",
+    least: "حداقل $1، و بیشتر از آن هر چقدر دوست داشتید. ارز را در درگاه انتخاب می‌کنید. با مبلغ کم، بعضی‌ها مثل USDT روی TRC20 جلو نمی‌روند؛ آن وقت ارز دیگری را انتخاب کنید.",
     note: "پیامی هم دارید؟ (اختیاری)",
     kind: "پیام درباره‌ی چیست؟",
     feature: "قابلیت",
@@ -19,8 +19,6 @@ const TEXT = {
     go: "ادامه در درگاه",
     slow: "تلاش‌ها زیاد شد. یک دقیقه‌ی دیگر دوباره امتحان کنید.",
     amountBad: "مبلغ را به دلار و با عدد بنویسید، مثل 5 یا 7.50.",
-    tooSmall: "با کارمزد فعلی شبکه‌ها، کمترین مبلغ ممکن ${usd} است (با {coins}).",
-    someCoins: "این مبلغ الان فقط با این ارزها پرداخت می‌شود: {coins}. در درگاه یکی از این‌ها را انتخاب کنید، یا مبلغ را بیشتر کنید.",
     gateway: "درگاه پرداخت جواب نداد. کمی بعد دوباره امتحان کنید.",
     thanks: "ممنون از حمایت شما",
     thanksText: "پرداخت که در شبکه تأیید شود، به هدف اضافه می‌شود. می‌توانید این صفحه را ببندید.",
@@ -31,7 +29,7 @@ const TEXT = {
     title: "Support Kariz {v}",
     of: "{raised} of {goal}",
     amount: "Amount (US dollars)",
-    least: "$1 at least; above that, whatever you like.",
+    least: "$1 at least; above that, whatever you like. You choose the coin at the gateway; with a small amount some, like USDT on TRC20, do not go on: choose another one then.",
     note: "Anything to say? (optional)",
     kind: "What is it about?",
     feature: "Feature",
@@ -44,8 +42,6 @@ const TEXT = {
     go: "Continue to the gateway",
     slow: "Too many tries. Try again in a minute.",
     amountBad: "Write the amount in dollars, in digits, like 5 or 7.50.",
-    tooSmall: "With the networks' fees right now, the least that can be paid is ${usd} (with {coins}).",
-    someCoins: "Right now this amount can be paid only with: {coins}. Choose one of them at the gateway, or raise the amount.",
     gateway: "The payment gateway did not answer. Try again in a little while.",
     thanks: "Thank you",
     thanksText: "Once the network confirms the payment, it is added to the goal. You can close this page.",
@@ -81,16 +77,16 @@ progress::-moz-progress-bar{background:var(--water)}
 p.note{color:var(--warn);font-weight:600}
 .small{font-size:.875rem}`;
 
-function formView({ goal, form: f, note, seen = "" }, t) {
+function formView({ goal, form: f, note }, t) {
   const title = t("title", { v: goal.version });
   const kind = f.kind || "feature";
   const radio = (k) => `<label><input type="radio" name="kind" value="${k}"${kind === k ? " checked" : ""}>${t(k)}</label>`;
   return `<h1>${title}</h1>
 <progress max="${goal.goal}" value="${Math.min(goal.raised, goal.goal)}" aria-label="${title}"></progress>
 <p>${t("of").replace("{raised}", () => usd(goal.raised)).replace("{goal}", () => usd(goal.goal))}</p>
-${note ? `<p class="note" role="alert">${t(note.key, note)}</p>` : ""}
+${note ? `<p class="note" role="alert">${t(note)}</p>` : ""}
 <form method="post" action="/">
-<input type="hidden" name="lang" value="${f.lang}"><input type="hidden" name="panel" value="${esc(f.panel)}"><input type="hidden" name="seen" value="${esc(seen)}">
+<input type="hidden" name="lang" value="${f.lang}"><input type="hidden" name="panel" value="${esc(f.panel)}">
 <label for="amount">${t("amount")}</label>
 <input id="amount" name="amount" type="text" inputmode="decimal" dir="ltr" autocomplete="off" maxlength="20" required value="${esc(f.amount)}">
 <p class="small">${t("least")}</p>
