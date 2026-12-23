@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The [live demo](https://erfan-xray.github.io/Kariz/try/) is the panel itself**, with sample data, so
+  it always has the panel's look: build a tunnel, run a speed test, stop and restart things.
+
 ## 3.0.0-beta.1 - 2026-12-23
 
 A beta of 3.0.0: the panel is designed again from the sign-in page on, for desktop and phone, and a

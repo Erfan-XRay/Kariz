@@ -1,6 +1,7 @@
 // Copies what the site shares with the rest of the repository into places Astro can serve:
-// the design tokens, the panel's fonts, and the interactive prototype (the live demo). Nothing here
-// is committed; the repository has one copy of each.
+// the design tokens, the panel's fonts, and the live demo (built from the panel itself). Nothing
+// here is committed; the repository has one copy of each.
+import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,35 +24,16 @@ rm(scripts);
 fs.mkdirSync(scripts, { recursive: true });
 cp(path.join(repo, "panel/web/src/draw.ts"), path.join(scripts, "draw.ts"));
 
-// The live demo: the prototype with the same tokens, fonts and logo, served as is.
+// The live demo: the panel's own code with sample data (panel/web/demo), so it always looks and
+// works like the panel of this checkout.
+const web = path.join(repo, "panel/web");
+const vite = path.join(web, "node_modules/vite/bin/vite.js");
+if (!fs.existsSync(vite)) execSync("npm ci --no-audit --no-fund", { cwd: web, stdio: "inherit" });
+execFileSync(process.execPath, [vite, "build", "--config", "vite.demo.config.ts", "--logLevel", "warn"], { cwd: web, stdio: "inherit" });
 const demo = path.join(site, "public/demo");
 rm(demo);
-cp(path.join(repo, "design/prototype"), demo);
-cp(path.join(repo, "design/tokens.css"), path.join(demo, "tokens.css"));
-cp(path.join(repo, "panel/web/src/fonts"), path.join(demo, "fonts"));
-cp(path.join(repo, "assets/logo.svg"), path.join(demo, "logo.svg"));
-const index = path.join(demo, "index.html");
-fs.writeFileSync(
-  index,
-  fs
-    .readFileSync(index, "utf8")
-    .replaceAll('"../tokens.css"', '"tokens.css"')
-    .replaceAll('"../../assets/logo.svg"', '"logo.svg"'),
-);
-// The prototype opens in Persian and Night; the site passes ?lang=en and ?theme=dawn along.
-const app = path.join(demo, "app.js");
-const src = fs.readFileSync(app, "utf8");
-const from = /^(\s*)lang: "fa",\r?\n\s*theme: "night",/m;
-if (!from.test(src)) throw new Error("design/prototype/app.js changed: update the start-up patch in site/scripts/prepare.mjs");
-const query = 'new URLSearchParams(location.search)';
-fs.writeFileSync(
-  app,
-  src.replace(
-    from,
-    (_, ind) =>
-      `${ind}lang: ${query}.get("lang") === "en" ? "en" : "fa",\n${ind}theme: ${query}.get("theme") === "dawn" ? "dawn" : "night",`,
-  ),
-);
+cp(path.join(web, "dist-demo"), demo);
+
 cp(path.join(repo, "assets/logo.svg"), path.join(site, "public/logo.svg"));
 // The tab icon: a simpler drawing of the logo that stays readable at 16 pixels.
 for (const icon of ["favicon.svg", "favicon.ico", "favicon-32.png", "apple-touch-icon.png"]) {

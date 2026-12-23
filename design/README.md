@@ -6,10 +6,11 @@ building it.
 > The panel was rebuilt since: its own tokens are in
 > [panel/web/src/tokens.css](../panel/web/src/tokens.css), calmer in colour and with no gold outlines.
 > The metaphor (1), the type (3) and the rules for status and contrast still hold for it; the colours
-> below are those of the docs site and the prototype.
+> below are those of the docs site.
 
-The tokens are in [tokens.css](tokens.css); the interactive prototype is in
-[prototype/](prototype/).
+The site's tokens are in [tokens.css](tokens.css). To see every screen without a server, run the
+panel with sample data: `npm run demo` in [panel/web](../panel/web/) (the
+[live demo](https://erfan-xray.github.io/Kariz/try/) of the docs site is the same).
 
 ## 1. The metaphor, applied
 
@@ -131,20 +132,22 @@ update.
 
 ## 9. Screens
 
-The prototype has every screen of the panel. What each one settles:
+What each screen of the panel settles:
 
 | Screen | Pattern |
 |---|---|
-| **Map** (home) | The live cross-section; key numbers; the tunnel table with switches. |
-| **Servers** | One stratum row per server: a well whose water level is its CPU load, name, location, role, architecture and version, IP and how it is linked to the panel, CPU / memory / network meters (water filling a channel), its tunnels. The row opens a dialog with details and actions (restart the agent; remove, only when it carries no tunnels). |
-| **Add a server** | A dialog: an optional name, who dials (the server dials the panel, recommended; or the panel dials the server), then the one-line command with a join code that works once and counts down from 10 minutes. The dialog waits with the qanat loader and turns to water when the server connects. |
-| **Tunnels** | Filter chips with counts (all, flowing, broken, stopped), search over names, servers and ports, and a table with transport, profile, mode, port count, state, live rate and a switch. |
-| **Tunnel detail** | The tunnel as one channel between its two wells, with the actions (speed test, restart, stop/start, edit, delete). A broken tunnel gets a diagnosis band first: what fails, the likely cause, the steps, and a button that fixes the common case. Then key facts, the traffic chart (5 min live, 1 h, 24 h) with a hover read-out, forwarded ports, the speed test (water rising in a well), both configs as the panel writes them, and events. Delete asks for the tunnel's name. |
-| **The wizard** | Full screen, five steps drawn as wells on a horizon with a channel that fills as you go: servers and who dials, transport and profile (tiles with four traits: hidden, speed, games, CDN), connection (the port checked against the listening server, IPv4 and IPv6 or IPv4 only, the address the dialer uses, the WebSocket path), ports (rules in the manager's syntax, parsed live into chips, with conflicts named: the tunnel or service that holds a port), and review with both configs. Creating digs the channel from both ends while a checklist runs (check, write both files, start both sides, handshake, first stream), then the water runs through. The same wizard edits a tunnel. |
-| **Logs** | A live tail of both servers: filter by tunnel and level, search with highlighting, pause, clear. It follows new lines while you are at the bottom; scrolled up, it counts them on a "jump to the latest" button. |
-| **Settings** | A section list on the side (a scrolling strip on phones) and rows of title, explanation and control: password (with a strength meter), one-time login links with a countdown, two-step sign-in (TOTP), active sessions with revoke, lockout; the panel address with its secret path, TLS (self-signed with its fingerprint, or Let's Encrypt for a domain); language, theme, digits, motion; updates per server; encrypted backup; the audit log. |
+| **Sign-in** | A look down a brick well, with the form beside it: the password or a one-time link. Success dives into the well; failure shakes the field once. |
+| **Map** (home) | What needs a hand first, then one sentence on how things are, the live cross-section with the total rate, the tunnels by traffic and the load of the servers. |
+| **Servers** | A card (or a row) per server: a well whose water level is its CPU load, the meters, its addresses, its usage, and the actions in a menu. An offline server says why and how to bring it back. |
+| **Add a server** | A dialog: a name and one command with a join code that works once and counts down from 10 minutes. The other ways to join are a click away. The dialog waits with the qanat loader and turns to water when the server connects. |
+| **Tunnels** | Filters with counts (all, flowing, broken, stopped), search over names, servers and ports, and a table with transport, ports, state, uptime, live rate and this month's usage. |
+| **Tunnel detail** | The tunnel as one channel between its two wells, with the actions. A broken tunnel gets a diagnosis first: what fails, the likely cause, the steps, and a button for the common case. Under it four tabs: overview, usage, tools (speed test, benchmark) and schedule. Delete asks for the tunnel's name. |
+| **The wizard** | Full screen, four steps: servers, ports, connection, build. The answers are guessed where they can be, the special settings are folded away with what they hold now on the line, and a drawing fills with water as the tunnel takes shape. The last step reads everything over, checks the ports and builds with a checklist; a failure puts both servers back. |
+| **Networks** | The private GRE and VXLAN networks between the servers, with their links, addresses and MTU. |
+| **Logs** | Both sides of a tunnel by time: filter by level, search, pause. It follows new lines. The events are beside it. |
+| **Settings** | A list of parts, each with its own address: security, updates, Telegram, usage, backup, appearance. On a phone, the list first and one part at a time. |
 
-Everywhere: `Ctrl+K` opens commands (new tunnel, add a server, open any tunnel, make a login link); `N` starts a new tunnel; `Esc` closes a dialog or the wizard. Addresses, paths and ports are isolated as left-to-right text inside Persian sentences.
+Everywhere: `Ctrl+K` opens pages and commands; `Esc` closes a dialog or the wizard. Addresses, paths and ports are isolated as left-to-right text inside Persian sentences.
 
 ## 10. Fonts and licences
 
