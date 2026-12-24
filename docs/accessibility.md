@@ -10,7 +10,8 @@ browser against WCAG 2.1 levels A and AA on:
 - every page (Map, Servers, Tunnels, Networks, Logs, Settings) in **each of the four looks**:
   English and Persian, Night and Dawn;
 - the sign-in page;
-- the dialogs (add a server, the password, the command palette) and the tunnel pages;
+- the dialogs (add a server, the password, the command palette), every step of the tunnel wizard, every
+  part of the settings, the phone's *More* sheet and the tunnel pages;
 - that the keyboard reaches every part of the rail, that focus **stays inside a dialog** while
   tabbing and goes back to what opened it, and that a visible focus ring exists;
 - that the page's low-power switch turns on by itself when the browser asks for less motion
@@ -24,13 +25,13 @@ themselves (they did not before).
 
 ## What the design does on purpose
 
-- **Every animation stops** under `prefers-reduced-motion` and with the low-power switch (the leaf
-  in the top bar); neither is needed to use anything.
+- **Every animation stops** under `prefers-reduced-motion` and with the low-power switch (in
+  *Settings, Appearance* and Ctrl+K); neither is needed to use anything.
 - **Colour is never the only sign.** A tunnel's state is written next to its dot, a failed step has
   a cross and the words, and traffic on the map is also in the table under it.
 - **Persian is not a translation added after:** the page turns right to left (`dir="rtl"`), code,
   addresses and paths stay left to right inside Persian text, and digits follow the setting.
-- **Touch targets** are 40 px or larger; on a phone nothing scrolls sideways (a test walks every
+- **Touch targets** are 40 px or larger where a finger is used; on a phone nothing scrolls sideways (a test walks every
   page at 375 px in both languages).
 - Text uses real headings, landmarks (`nav`, `main`, `header`), and labels tied to their fields;
   errors are announced (`role="alert"`), and a running operation is a live region.

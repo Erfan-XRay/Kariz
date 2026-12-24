@@ -1,5 +1,142 @@
 # Changelog
 
+## 3.0.2 - 2026-12-24
+
+A small release after 3.0.1 for the panel: how it opens, its Persian font, and the donation page. Nothing
+changes on the wire or in the config files, so your tunnels need no change and servers on 3.0.x and
+2.9.x keep working with it.
+
+- **No white flash when the panel opens.** A tab that opens while you are signed in no longer plays the
+  light of the sign-in walk, and the page has your theme, Night or Dawn, from its first moment.
+- **A loading screen with life in it.** It is part of the page itself, so on a slow connection you see it
+  at once, not an empty tab. When a file or the first request fails, it says so and has a button
+  to try again.
+- **Persian text is set in the Dastkhat font**, in the panel, the docs site and the live demo. Latin
+  text, addresses and ports keep their fonts, and the font file is smaller (95 KB instead of 128 KB).
+- **A donation shows in the panel sooner.** The panel looks at the goal every half hour instead of every
+  six hours.
+- **The donation button no longer ends in a blank tab.** This one is fixed on the donation page, so it
+  works for panels on older versions too.
+
+## 3.0.1 - 2026-12-23
+
+A small release after 3.0.0 for the panel: the Map with many tunnels, mostly on a phone, and a landscape
+behind the pages. Nothing changes on the wire or in the config files, so your tunnels need no change and
+servers on 3.0.0 and 2.9.x keep working with it.
+
+- **A landscape behind the pages.** The panel now stands on the land over its qanat: a line of wells that
+  goes off to the horizon under a night sky, or in the first light with Dawn. The cards stay solid, so
+  nothing is harder to read; the Map has only the sky, and the logs and the tunnel wizard a fainter
+  view. It is drawn, not a picture to download, and the low-power switch stops what moves in it.
+- **The Map stays readable with many tunnels.** With more than ten, the tunnels share levels, the map
+  grows taller, and the names are no longer drawn over each other: choose a server to see its tunnels
+  with their names and speeds, or a tunnel to see its details. While nothing is
+  chosen, a broken tunnel has its name.
+- **On a phone, tapping the Map works**: the first tap shows the details, the second opens the page.
+- **The Map has a line for the connections too**, next to the traffic, each right under its number.
+- **The donation goal stays in the menu.** Its card has no × any more, and it also shows in smaller
+  windows, where it used to be left out.
+- **The `smart` transport is written with a small s everywhere**, like the names of the others.
+
+## 3.0.0 - 2026-12-23
+
+The stable release after 2.9.1, with everything of
+[3.0.0-beta.1](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#300-beta1---2026-12-23) and
+[3.0.0-beta.2](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#300-beta2---2026-12-23), and a donation goal. The panel is
+designed again from the sign-in page on, for desktop and phone, and a smart tunnel moves between
+several addresses. Nothing changes on the wire or in the config files, so servers on 2.9.x keep
+working with it and your tunnels need no change. As for every major version, the panel asks you to
+confirm the update.
+
+- **A new panel, from the sign-in page on.** You sign in from inside a kariz, with light falling down
+  the wells onto running water, and work in calmer pages with new Night and Dawn colours. Loading,
+  lists and the Map have life in them, and the low-power switch stops all of it.
+- **The tunnel wizard has four steps** (Servers, Ports, Connection, Build). What can be filled in is
+  filled in, each transport says what it is good for, and a drawing shows the tunnel as it takes shape.
+- **Adding a server is a name and one command**, with the other ways to join a click away.
+- **The Map says how things are in one sentence**, with what needs a hand above it.
+- **Made for the phone too.** The pages are in a bar at the bottom, dialogs come up from the bottom, and
+  on the home screen the panel has its icon and opens like an app
+  ([Using the panel](https://github.com/Erfan-XRay/Kariz/blob/main/docs/using-the-panel.md#handy-things)).
+- **The `auto` transport is now *smart* in the panel, and can have several addresses in your order**: the
+  server's IPv6, its IPv4, its address on a private network. When one stops the tunnel goes on over the
+  next, and comes back when the better one holds again. In the config file it is still
+  `transport = "auto"`, with `tunnel.fallback_remotes`
+  ([More than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
+- **smart leaves a bad way sooner.** A transport that connects and drops every time is put aside, and one
+  that does not answer in two seconds no longer holds the next one up. Telegram tells you about a move.
+- **A donation goal for the next release, in the menu.** A small card says how much was given for it;
+  "Support" takes any amount from $1 up to the payment gateway, with a message if you like (a feature you
+  want, a bug, a word). The × hides it until the next goal, and Settings > Updates keeps the way in. The
+  panel only reads the goal from GitHub, and not at all with the daily look for updates off; the form
+  goes from your own browser, not from the server.
+- **A new logo and a new [site](https://erfan-xray.github.io/Kariz/)**, with a
+  [live demo](https://erfan-xray.github.io/Kariz/try/) that is the panel itself.
+
+## 3.0.0-beta.2 - 2026-12-23
+
+The second beta of 3.0.0: the sign-in page, the loading and the site feel like a real kariz, with a new
+logo and an icon for your phone's home screen. Nothing changes on the wire or in the config files.
+
+- **The [live demo](https://erfan-xray.github.io/Kariz/try/) is the panel itself**, with sample data, so
+  it always has the panel's look: build a tunnel, run a speed test, stop and restart things.
+
+- **The sign-in page stands you inside a kariz.** A gallery cut in the earth, light falling down the
+  wells onto running water, a bucket on its rope and an oil lamp in the wall; moonlight in Night and
+  sun in Dawn. The water answers as you type, and signing in walks you out into the light. It is
+  drawn live where the graphics card can take it and is a still picture where it cannot, or with the
+  low-power switch on.
+- **The panel has more life in it.** Loading digs the wells and lets the water in, lists show their
+  shape while they wait, pages come in from the top down, the Map has a moon or a sun with light down
+  its wells, and on a wide screen a small qanat under the menu runs as fast as your tunnels do. The
+  low-power switch stops all of it.
+- **The [site](https://erfan-xray.github.io/Kariz/) opens inside the same kariz.** Scrolling walks along
+  the gallery, from well to well, and each stop says a step of what a tunnel does. The whole site has
+  the panel's new colours and shapes, in Night and Dawn.
+- **A new logo:** three wells of light and the water under them, clear down to the smallest icon. It is in
+  the panel, the site, the README and the link previews.
+- **The panel on a phone's home screen has its icon** and opens like an app, on iOS and Android
+  ([Using the panel](https://github.com/Erfan-XRay/Kariz/blob/main/docs/using-the-panel.md#handy-things)).
+- **Fixed:** while the panel was still loading, a page's title said there were 0 tunnels or servers.
+
+## 3.0.0-beta.1 - 2026-12-23
+
+A beta of 3.0.0: the panel is designed again from the sign-in page on, for desktop and phone, and a
+smart tunnel moves between several addresses. It is a major version for the new panel; nothing
+changes on the wire or in the config files, so servers on 2.9.x keep working with it and your
+tunnels need no change. The panel offers betas on the beta channel only and, as for every major
+version, asks you to confirm.
+
+- **A new look for the whole panel, from the sign-in page on.** The same qanat, drawn calmer: signing
+  in looks down a well, and inside you work in its cross-section. Night and Dawn both have new colours,
+  every text is at least 4.5:1 on what it sits on, and movement is short and light on weak devices.
+- **The tunnel wizard has four steps instead of five** (Servers, Ports, Connection, Build). With two
+  servers both are picked for you, the address and port are filled in and stay on one line until you
+  change them, each transport says what it is good for, a drawing shows the tunnel as it takes shape,
+  steps you have been through open again with a click, and leaving with answers filled in asks first.
+- **Adding a server is a name and one command.** The other ways to join, the agents port and the link
+  transport are a click away, and a code that has run out offers another.
+- **The Map says how things are in one sentence**, with what needs a hand above it, and the menu shows
+  how many servers and tunnels need attention on every page.
+- **On a phone** the pages are in a bar at the bottom with *More* for the rest, dialogs come up from
+  the bottom, and the settings are a list with one part at a time. Each part has its own address
+  (`#/settings/upd`).
+- **Pasting a whole sign-in link** in the sign-in page signs you in at once.
+- **The `auto` transport is now *smart* in the panel.** It is the same transport: `transport =
+  "auto"` stays in the config file, and tunnels you have need no change.
+- **A smart tunnel can have several addresses, in your order.** Put the server's IPv6, its IPv4 and
+  its address on a private network in a list and drag them into the order you prefer. When the
+  first stops, the tunnel goes on over the next. In the config file it is
+  `tunnel.fallback_remotes`. Only the server that connects needs this version
+  ([More than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
+- **It comes back to the better way.** After a move, the ways before it are tried every 10 minutes,
+  and one that holds for 30 seconds is used again. Open connections are not cut.
+- **Fixed: smart stayed on a transport that connected and then dropped every time.** Two quick drops
+  in a row now put that way aside for 10 minutes, longer each time up to 2 hours.
+- **Faster moves.** A way that does not answer in two seconds no longer holds the next one up.
+- **Telegram tells you when a smart tunnel moved**, from which transport and address to which. The
+  tunnel's page marks the address in use, and so does `kariz status`.
+
 ## 2.9.1 - 2026-12-20
 
 The stable release after 2.8.5, with everything of

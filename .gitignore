@@ -1,4 +1,5 @@
 /target
 *.local.toml
 /panel/web/dist/
+/panel/web/dist-demo/
 /panel/web/node_modules/

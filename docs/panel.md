@@ -111,7 +111,7 @@ panel within seconds.
   the agents port listens on both. A server that has a private (GRE) link to the panel's server
   can go through it: its *Edit* offers the panel's address on the link
   ([details](networks.md#the-agents-link-over-a-network)).
-- **An agents port of its own.** *Agents port* (optional) under the address: left empty, the
+- **An agents port of its own.** *Agents port* (optional), under **More options**: left empty, the
   agent dials the panel's agents port, as every agent does. With a port (say `8443`), the panel
   also listens on that port and the next one (`8444`), TCP and UDP, for this server's agent
   alone, so a server whose network filters the main agents port can use one that gets through;
@@ -122,7 +122,7 @@ panel within seconds.
   nothing else may listen there. A backup keeps it. **Over a GRE link** and **Over a VXLAN
   link** have the same field: the agent then dials that port across the link. API: `port` in
   `POST /api/servers/join-code`, `POST /api/servers/join-gre` and `POST /api/servers/reconnect`.
-- **Only GRE gets through?** Choose **Over a GRE link** and type the new server's public IPv4
+- **Only GRE gets through?** Press **Change** beside *Over the internet* and choose **Over a GRE link** and type the new server's public IPv4
   address: the panel makes its end of a GRE link at once, and the command makes the other end
   before the agent connects across it ([details](networks.md#add-a-server-over-gre)).
 - **GRE is blocked but UDP passes?** Choose **Over a VXLAN link**: the same, with a VXLAN link
@@ -143,7 +143,7 @@ panel within seconds.
 - **A code works once**, for 10 minutes. It carries a token, so keep it as secret as a
   password until it is used.
 - The agent runs as the service `kariz-agent`: `kariz-manager agent status | logs | remove`.
-- **Remove a server** in the panel (*Servers*, *Remove*): it leaves the panel and its link
+- **Remove a server** in the panel (the menu on its card, *Remove*): it leaves the panel and its link
   closes. Nothing is deleted on it; its tunnels keep running.
 
 ### The panel connects to the server (reverse)
@@ -231,20 +231,21 @@ servers. Good to know:
 1. **Servers:** which server is the *entry* (where your users connect) and which the *exit*
    (which reaches the real services), then a name (small letters, digits, dashes), made from the
    two until you type one.
-2. **Transport:** the direction, *reverse* (the exit dials the entry, so the exit opens no port)
-   or *direct* (the entry dials the exit), the transport (`auto`, `tcp`, `ws`, `wss`, `quic`,
-   `kcp`) and the profile (`balanced`, `ultraspeed`, `gaming`). Under **More options**: the
-   encryption, mux and its settings, and for `quic` a switch, on by default, to **seal every
-   packet** (`obfs`, see [Transports](transports.md#obfs)); both servers need Kariz 1.7 or newer
-   for it.
-3. **Address:** the port the accepting side listens on and its address as the other side
-   reaches it. For `ws`/`wss`, the path and the Host header are under **More options**. In *direct* mode you can tick **Use a private network
-   (GRE or VXLAN)** and the tunnel runs over private addresses the panel hands out
-   ([networks.md](networks.md)).
-4. **Ports:** what the entry opens: `443, 8080-8090, 2053=53`, with TCP, UDP or both, and the
-   host the exit reaches them at (default `127.0.0.1`). Under **More options**: a limit of
+2. **Ports:** what the entry opens: `443, 8080-8090, 2053=53`, with TCP, UDP or both. Under
+   **More options**: the host the exit reaches them at (default `127.0.0.1`), a limit of
    connections per user address, UDP clients per port, and PROXY protocol.
-5. **Build:** the review, then the panel does it on both servers, in order, and you watch each
+3. **Connection:** the transport ([smart](transports.md#smart-auto), `tcp`, `ws`, `wss`, `quic`,
+   `kcp`, `paqet`), the direction, *reverse* (the exit dials the entry, so the exit opens no port)
+   or *direct* (the entry dials the exit), and the profile (`balanced`, `ultraspeed`, `gaming`).
+   Under them is the address and the port the accepting side is reached at, filled in; **Change**
+   opens them. A *smart* tunnel takes up to four addresses: IPv4, IPv6, or the server's address on a
+   private network, in the order you put them ([more than one address](transports.md#more-than-one-address)).
+   There you can also tick **Use a private network (GRE or VXLAN)**, and the tunnel runs over private
+   addresses the panel hands out ([networks.md](networks.md)). Under **More options**: the encryption,
+   mux and its settings, for `ws`/`wss` the path and the Host header, and for `quic` a switch, on by
+   default, to **seal every packet** (`obfs`, see [Transports](transports.md#obfs)); both servers need
+   Kariz 1.7 or newer for it.
+4. **Build:** the review, then the panel does it on both servers, in order, and you watch each
    step: both servers check the settings and that the ports are free (a port that something
    else holds is named, with the program), the accepting side is written and started first,
    then the dialing side, and the panel waits (up to 30 seconds) until both report *connected*.
@@ -255,8 +256,8 @@ side gets a self-signed certificate made by its own server, and the other side i
 automatically; or a real one from Let's Encrypt
 ([details](transports.md#wss-with-a-real-certificate)).
 
-Open a tunnel (click its row) to see both sides, its charts, and to **edit** it (the same
-wizard, filled in; both sides change together and are restarted, and if they do not connect
+Open a tunnel (click its row) to see both sides, its charts, and to **edit** it (everything the
+wizard asks, on one page; both sides change together and are restarted, and if they do not connect
 again the old settings are put back), **start / stop / restart** it, give it **a new token**, run
 a **speed test**, or **delete** it (both sides).
 
@@ -265,7 +266,7 @@ and forgets it. So *a new token* cannot be undone if it fails half way; run it a
 
 ### Benchmark: which transport gets through best
 
-Not sure which transport (or which direction) to use between two servers? The **Transport** step of
+Not sure which transport (or which direction) to use between two servers? The **Connection** step of
 the wizard, and every tunnel's page, have a **Benchmark**. It takes about 20 seconds, makes no
 tunnel and changes nothing on the servers:
 
@@ -336,8 +337,8 @@ hours. Both servers need this release (`POST /api/bench`, `GET /api/bench?id=`,
 - **Settings:** the password, one-time login links, the sessions (each device, its address,
   when it was last used, and *Revoke*), the backup, and the appearance.
 
-Persian and English, Night and Dawn, and a low-power mode (also on when your browser asks for
-less motion) are in the top bar and in *Settings*. `Ctrl+K` opens commands.
+Persian and English, and Night and Dawn, are in the top bar (on a phone, under *More*) and in
+*Settings, Appearance*, with a low-power mode (also on when your browser asks for less motion). `Ctrl+K` opens commands.
 
 ## Security
 
@@ -470,7 +471,7 @@ for another of the same release. The public key is built into `kariz-panel` and 
 file whose signature does not verify is never run, and is deleted. The checksum alone would only
 prove the download was not damaged: it comes from the same place as the file.
 
-To check a download by hand: `kariz-panel release-verify kariz-v2.9.1-x86_64-linux.tar.gz`
+To check a download by hand: `kariz-panel release-verify kariz-v3.0.2-x86_64-linux.tar.gz`
 (with its `.sha256` and `.sig` beside it). To pin a key of your own (a fork), set
 `release_key = "HEX"` in `panel.toml` (and in `agent.toml` for agents), and `release_api =
 "https://api.github.com/repos/OWNER/REPO"` to look somewhere else.

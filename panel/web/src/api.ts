@@ -57,6 +57,19 @@ export interface UsageSeries {
   rows: [number, UsageRow][];
 }
 
+/** The donation goal of the next release, in US dollars (`crate::donate`). */
+export interface Goal {
+  version: string;
+  goal: number;
+  raised: number;
+}
+
+export interface Donate {
+  /** Where the donation form goes; null when this build has no such place. */
+  url: string | null;
+  goal: Goal | null;
+}
+
 export interface SessionInfo {
   authenticated: boolean;
   has_password: boolean;
@@ -103,6 +116,8 @@ export interface TunnelStatus {
     connected_secs?: number | null;
     connected: boolean;
     transport?: string | null;
+    /** The dialing side of an `auto` tunnel: the address its sessions go to now. */
+    remote?: string | null;
     sessions: number | null;
     rtt_ms: number | null;
     last_error: { secs_ago: number; text: string } | null;
@@ -127,6 +142,8 @@ export interface TunnelInfo {
   encryption?: string;
   listen: string | null;
   remote: string | null;
+  /** The other addresses an `auto` tunnel's dialing side may use, in order. */
+  fallback_remotes?: string[];
   forwards: { listen: string; target: string; protocol: string }[];
   active: boolean | null;
   status: TunnelStatus | null;
@@ -419,6 +436,8 @@ export interface PairRequest {
   profile?: string;
   listen: string;
   dial: string;
+  /** `auto` only: other addresses of the accepting server (`host:port`), in the order they are tried after `dial`. */
+  fallbacks?: string[];
   pool?: number;
   ws_path?: string;
   ws_host?: string;
@@ -456,6 +475,8 @@ export interface Spec {
   profile?: string;
   listen?: string;
   remote?: string;
+  /** `auto`, the dialing side: the addresses tried after `remote`, in order. */
+  fallback_remotes?: string[];
   pool?: number;
   ws_path?: string;
   ws_host?: string;
@@ -727,6 +748,7 @@ export const api = {
   setLinkMtu: (id: string, choice: { measure: true } | { mtu: number }) => call<MtuSet>("POST", "networks/links/mtu", { id, ...choice }),
   /** `v6`: the IPv6 address for links over IPv6 (else the address of IPv4 links). Empty: back to the one it is known by. */
   setAddress: (id: string, addr: string, v6 = false) => call<object>("POST", "servers/address", { id, addr, v6 }),
+  donate: () => call<Donate>("GET", "donate"),
   update: () => call<UpdateStatus>("GET", "update"),
   checkUpdate: () => call<UpdateStatus>("POST", "update/check", {}),
   updateSettings: (body: { channel?: "stable" | "beta"; auto?: boolean }) => call<UpdateStatus>("POST", "update/settings", body),

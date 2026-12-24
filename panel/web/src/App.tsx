@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, setCsrf } from "./api";
 import type { ServerInfo, SessionInfo } from "./api";
 import { Login, loginError, tokenIn } from "./Login";
-import { MapPage, ServersPage, SettingsPage } from "./pages";
+import { MapPage, ServersPage, SETTINGS, SettingsPage } from "./pages";
 import { LogsPage } from "./Logs";
 import { NetworksPage } from "./Networks";
 import { PAGES, Shell } from "./Shell";
 import type { Live, PageId } from "./Shell";
 import { TunnelsPage } from "./Tunnels";
 import { ServersDialog, UpdateDialog, UpdatePill, UpdatesSection, useUpdate } from "./Update";
+import { DonateDialog, DonateSection, GoalCard, GoalSums, useDonate, useGoalAfterUpdate } from "./Donate";
 import { pairTunnels, withMeta } from "./derive";
 import { useApp } from "./store";
+import { bootDone, bootRetry, bootSay } from "./boot";
 
 type Screen = "boot" | "login" | "app";
 
@@ -23,62 +25,21 @@ export interface Route {
   page: PageId;
   /** A tunnel's own page, under Tunnels. */
   tunnel?: string;
+  /** A part of the settings. */
+  section?: string;
 }
 
 /** `#/tunnels/main` as a route; anything else is the map. */
 function readRoute(): Route {
-  const [, page, tunnel] = location.hash.split("/");
+  const [, page, sub] = location.hash.split("/");
+  const name = sub ? decodeURIComponent(sub) : undefined;
   if (!(PAGES as string[]).includes(page)) return { page: "map" };
-  return { page: page as PageId, tunnel: page === "tunnels" && tunnel ? decodeURIComponent(tunnel) : undefined };
-}
-
-function Boot({ note }: { note: string }) {
-  const { t } = useApp();
-  return (
-    <section id="boot" className="screen is-on" aria-label={t("a11y.loading")} aria-busy="true">
-      <div className="boot-inner">
-        <svg className="boot-logo" viewBox="0 0 256 256" aria-hidden="true">
-          <defs>
-            <linearGradient id="bw" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stopColor="#1fb5a8" />
-              <stop offset=".6" stopColor="#34d0c3" />
-              <stop offset="1" stopColor="#7ef0e4" />
-            </linearGradient>
-          </defs>
-          <rect className="draw" pathLength={1} x="4" y="4" width="248" height="248" rx="54" stroke="var(--line-strong)" strokeWidth="2" />
-          <path className="draw d2" pathLength={1} d="M0 96 H256" stroke="#e9c46a" strokeWidth="4" />
-          <g stroke="#e9c46a" strokeLinecap="round" strokeWidth="5" opacity=".6">
-            <path className="draw d3" pathLength={1} d="M58 96 V146" />
-            <path className="draw d3" pathLength={1} d="M104 96 V154" />
-            <path className="draw d4" pathLength={1} d="M150 96 V162" />
-          </g>
-          <g className="fillin" fill="#e9c46a">
-            <path d="M46 96 a12 9 0 0 1 24 0 Z" />
-            <path d="M92 96 a12 9 0 0 1 24 0 Z" />
-            <path d="M138 96 a12 9 0 0 1 24 0 Z" />
-            <circle cx="44" cy="44" r="2" opacity=".8" />
-            <circle cx="198" cy="34" r="1.6" opacity=".6" />
-            <circle cx="150" cy="58" r="1.2" opacity=".5" />
-          </g>
-          <path className="fillin" d="M26 142 L186 172" stroke="#06121f" strokeWidth="26" strokeLinecap="round" />
-          <path className="water" pathLength={1} d="M26 142 L186 172" stroke="url(#bw)" strokeWidth="16" strokeLinecap="round" fill="none" />
-          <path className="arrow" d="M190 154 L226 176 L190 198 Z" fill="#7ef0e4" stroke="#7ef0e4" strokeWidth="6" strokeLinejoin="round" />
-        </svg>
-        <div className="boot-word">
-          Kariz<small>{t("boot.sub")}</small>
-        </div>
-        <p className="boot-note" aria-live="polite">
-          {note}
-        </p>
-      </div>
-    </section>
-  );
+  return { page: page as PageId, tunnel: page === "tunnels" ? name : undefined, section: page === "settings" ? name : undefined };
 }
 
 export function App() {
-  const { t, num, low, toast } = useApp();
+  const { t, num, toast } = useApp();
   const [screen, setScreen] = useState<Screen>("boot");
-  const [bootNote, setBootNote] = useState("");
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [loginError0, setLoginError0] = useState("");
   const [route, setRoute] = useState<Route>(readRoute);
@@ -89,15 +50,20 @@ export function App() {
   const [reload, setReload] = useState(0);
   const [updating, setUpdating] = useState(false);
   const [updatingServers, setUpdatingServers] = useState(false);
+  const [donating, setDonating] = useState(false);
   const update = useUpdate(screen === "app");
+  const donate = useDonate(screen === "app");
+  const donateUrl = donate?.url ?? null;
+  const goal = donateUrl ? (donate?.goal ?? null) : null;
+  useGoalAfterUpdate(update.status?.current, donate ? goal : undefined);
+  const openDonate = useCallback(() => setDonating(true), []);
   const [rising, setRising] = useState(false);
   const [loginKey, setLoginKey] = useState(0);
-  const lowRef = useRef(low);
-  lowRef.current = low;
 
   // The address follows the page, so Back works and a reload keeps it.
   const navigate = useCallback((to: Route, replace = false) => {
-    const hash = `#/${to.page}${to.tunnel ? `/${encodeURIComponent(to.tunnel)}` : ""}`;
+    const sub = to.tunnel ?? to.section;
+    const hash = `#/${to.page}${sub ? `/${encodeURIComponent(sub)}` : ""}`;
     if (location.hash !== hash) history[replace ? "replaceState" : "pushState"](null, "", hash);
     setRoute(to);
   }, []);
@@ -108,28 +74,33 @@ export function App() {
     return () => removeEventListener("popstate", onPop);
   }, []);
 
-  const enter = useCallback((csrf: string | undefined) => {
+  /** `rise`: out of the sign-in's gallery, in the light its walk ends in. */
+  const enter = useCallback((csrf: string | undefined, rise = false) => {
     setCsrf(csrf);
-    setRising(true);
+    setRising(rise);
     setScreen("app");
   }, []);
 
-  // The logo draws itself while the session is looked up. A link in the address signs in
-  // right here, without showing the sign-in form at all; only if it fails does the form come,
-  // with the reason.
+  // The loading screen of the page itself (boot.ts) is up until this knows where to go. A panel
+  // that does not answer is asked again: the sign-in form would not work either. A link in the
+  // address signs in right here, without showing the sign-in form at all; only if it fails does
+  // the form come, with the reason.
   useEffect(() => {
     let cancelled = false;
-    const wait = new Promise((r) => setTimeout(r, lowRef.current ? 350 : 1500));
     void (async () => {
-      const s = await api.session().catch(() => ({ authenticated: false, has_password: false }) as SessionInfo);
-      if (cancelled) return;
+      let s: SessionInfo | null = null;
+      for (let tries = 1; !s; tries++) {
+        const late = new Promise<null>((r) => setTimeout(() => r(null), 10_000));
+        s = await Promise.race([api.session().catch(() => null), late]);
+        if (!s && !cancelled) await bootRetry(t("boot.noAnswer"), t("boot.again"), Math.min(tries * 2000, 10_000));
+        if (cancelled) return;
+      }
       setInfo(s);
       if (bootLink) {
-        setBootNote(t("login.checking"));
+        bootSay(t("login.checking"));
         try {
           const { csrf } = await api.loginWithLink(bootLink);
           const kept = await api.session().then((x) => x.authenticated, () => false);
-          await wait;
           if (cancelled) return;
           if (!kept) {
             setLoginError0(t("login.noCookie"));
@@ -138,17 +109,14 @@ export function App() {
           }
           void api.session().then(setInfo).catch(() => {});
           enter(csrf);
-          setTimeout(() => toast(t("welcome"), "ok"), 900);
+          setTimeout(() => toast(t("welcome"), "ok"), 500);
         } catch (e) {
-          await wait;
           if (cancelled) return;
           setLoginError0(loginError(e, true, t, num));
           setScreen("login");
         }
         return;
       }
-      await wait;
-      if (cancelled) return;
       if (s.authenticated) enter(s.csrf);
       else setScreen("login");
     })();
@@ -199,15 +167,24 @@ export function App() {
     };
   }, [screen, signOut, reload]);
 
-  const tunnelTitles = useMemo(() => pairTunnels(servers).map((x) => [x.name, x.title] as const), [servers]);
+  const tunnels = useMemo(() => pairTunnels(servers), [servers]);
+  const tunnelTitles = useMemo(() => tunnels.map((x) => [x.name, x.title] as const), [tunnels]);
+  // What needs a look, as a number on its page's name in the menu.
+  const attention = { servers: servers.filter((s) => !s.online).length, tunnels: tunnels.filter((x) => x.state === "down").length };
   const tunnelCount = tunnelTitles.length;
   const items = useMemo(
-    () => tunnelTitles.map(([name, title]) => ({ label: t("pal.openTunnel", { name: title }), icon: "tunnels", run: () => navigate({ page: "tunnels", tunnel: name }) })),
+    () => [
+      ...tunnelTitles.map(([name, title]) => ({ label: t("pal.openTunnel", { name: title }), icon: "tunnels", run: () => navigate({ page: "tunnels", tunnel: name }) })),
+      ...SETTINGS.map(([section, label, icon]) => ({ label: `${t("page.settings")}: ${t(label)}`, icon, run: () => navigate({ page: "settings", section }) })),
+    ],
     [tunnelTitles.join(), t, navigate], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tunnelTitle = tunnelTitles.find(([name]) => name === route.tunnel)?.[1];
-  const subtitle =
-    route.page === "map"
+  // Nothing is counted before the first reading: "0 tunnels" would be a lie.
+  const waiting = !loaded && ["map", "servers", "tunnels"].includes(route.page);
+  const subtitle = waiting
+    ? "…"
+    : route.page === "map"
       ? t("page.mapSub", { s: num(servers.length), t: num(tunnelCount) })
       : route.page === "servers"
         ? t("srv.sub", { n: num(servers.length) })
@@ -220,9 +197,17 @@ export function App() {
               : t("set.sub");
   const changed = () => setReload((n) => n + 1);
 
+  // The loading screen goes when there is something to see behind it: the sign-in form, or the
+  // panel with its first numbers, if they are quick.
+  useEffect(() => {
+    if (screen === "boot") return;
+    if (screen === "login" || !waiting) return void bootDone(screen);
+    const id = setTimeout(() => void bootDone("app"), 600);
+    return () => clearTimeout(id);
+  }, [screen, waiting]);
+
   return (
     <>
-      {screen === "boot" && <Boot note={bootNote} />}
       {screen === "login" && info && (
         <Login
           key={loginKey}
@@ -230,7 +215,7 @@ export function App() {
           initialError={loginError0}
           onSignedIn={(csrf) => {
             void api.session().then(setInfo).catch(() => {});
-            enter(csrf);
+            enter(csrf, true);
           }}
         />
       )}
@@ -243,6 +228,11 @@ export function App() {
           rising={rising}
           live={live}
           items={items}
+          attention={attention}
+          flow={loaded ? tunnels.reduce((n, x) => n + (x.state === "up" ? x.rate : 0), 0) : null}
+          goal={goal && <GoalCard key={goal.version} goal={goal} onOpen={openDonate} />}
+          onDonate={donateUrl ? openDonate : undefined}
+          goalSums={goal && <GoalSums goal={goal} />}
           onLogout={() => {
             void api.logout().finally(signOut);
           }}
@@ -263,11 +253,19 @@ export function App() {
           {route.page === "logs" && <LogsPage servers={servers} />}
           {route.page === "settings" && (
             <SettingsPage
+              section={route.section}
+              onSection={(section) => navigate({ page: "settings", section })}
               hasPassword={info?.has_password ?? false}
               onPasswordSet={() => setInfo((i) => (i ? { ...i, has_password: true } : i))}
-              updates={<UpdatesSection status={update.status} reload={update.reload} />}
+              updates={
+                <>
+                  <UpdatesSection status={update.status} reload={update.reload} />
+                  {donateUrl && <DonateSection goal={goal} onOpen={openDonate} />}
+                </>
+              }
             />
           )}
+          {donating && donateUrl && <DonateDialog url={donateUrl} goal={goal} version={update.status?.current ?? ""} onClose={() => setDonating(false)} />}
           {updating && update.status && <UpdateDialog status={update.status} onClose={() => setUpdating(false)} />}
           {updatingServers && update.status && (
             <ServersDialog

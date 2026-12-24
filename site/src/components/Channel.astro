@@ -1,0 +1,27 @@
+---
+// The last thing on the front page: the qanat from the side, with its water running to the foot of the page.
+const wells = Array.from({ length: 13 }, (_, i) => 90 + i * 160);
+const wave = (y: number, h: number) => `M-80 ${y}q20 -${h} 40 0${" t40 0".repeat(56)}V170H-80Z`;
+---
+
+<div class="channel" aria-hidden="true">
+  <svg viewBox="0 0 2080 150" preserveAspectRatio="xMidYMax slice">
+    <defs>
+      <linearGradient id="ch-ray" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="var(--ray)" stop-opacity=".8" />
+        <stop offset="1" stop-color="var(--ray)" stop-opacity="0" />
+      </linearGradient>
+    </defs>
+    <rect class="earth" y="34" width="2080" height="116" />
+    <rect class="hole" y="100" width="2080" height="50" />
+    {wells.map((x) => (
+      <g>
+        <path class="heap" d={`M${x - 27} 34q10 -20 18 0ZM${x + 9} 34q8 -20 18 0Z`} />
+        <rect class="hole" x={x - 9} y="33" width="18" height="72" />
+        <path class="ray" d={`M${x - 8} 33h16l16 117h-48Z`} />
+      </g>
+    ))}
+    <path class="wave back" d={wave(124, 7)} />
+    <path class="wave" d={wave(130, 6)} />
+  </svg>
+</div>

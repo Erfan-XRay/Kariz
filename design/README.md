@@ -2,8 +2,15 @@
 
 The visual language of the web panel: "Kariz at night". This document is the reference for
 building it.
-The tokens are in [tokens.css](tokens.css); the interactive prototype is in
-[prototype/](prototype/).
+
+> The panel and the docs site share one set of tokens,
+> [panel/web/src/tokens.css](../panel/web/src/tokens.css), rebuilt since this was written: calmer in
+> colour and with no gold outlines. The metaphor (1), the roles of the colours (2), the type (3) and
+> the rules for status and contrast hold for both.
+
+To see every screen without a server, run the
+panel with sample data: `npm run demo` in [panel/web](../panel/web/) (the
+[live demo](https://erfan-xray.github.io/Kariz/try/) of the docs site is the same).
 
 ## 1. The metaphor, applied
 
@@ -19,8 +26,7 @@ The tokens are in [tokens.css](tokens.css); the interactive prototype is in
 
 ## 2. Colour
 
-Components use semantic tokens only. Raw brand colours (`--navy-*`, `--gold-*`,
-`--water-*`) are for the scene art (the map, the login, the loader).
+Components use semantic tokens only.
 
 | Role | Token | Use | Do not use for |
 |---|---|---|---|
@@ -32,29 +38,18 @@ Components use semantic tokens only. Raw brand colours (`--navy-*`, `--gold-*`,
 
 Status never relies on colour alone: every state also has an icon and a word.
 
-Contrast (WCAG ratio on `--bg` / `--stratum-1` / `--stratum-2`):
-
-| Night | | Dawn | |
-|---|---|---|---|
-| `--text` #eef2f7 | 15.6 / 14.6 / 12.9 | `--text` #0b1f34 | 14.6 / 13.0 / 11.4 |
-| `--text-2` #a9b8cc | 8.7 / 8.2 / 7.2 | `--text-2` #3a4f66 | 7.4 / 6.6 / 5.8 |
-| `--text-3` #7f92ab | 5.5 / 5.2 / 4.6 | `--text-3` #4f6175 | 5.9 / 5.2 / 4.6 |
-| `--accent` #e9c46a | 10.5 / 9.8 / 8.7 | `--accent` #7a4e00 | 6.3 / 5.6 / 4.9 |
-| `--water` #34d0c3 | 9.2 / 8.6 / 7.6 | `--water` #0a6e65 | 5.4 / 4.8 / 4.2 (large text and icons on `--stratum-2`) |
-| `--danger` #ff7a7a | 6.9 / 6.5 / 5.8 | `--danger` #b42318 | 5.8 / 5.1 / 4.5 |
-
-`--on-accent` on `--accent`: 11.0 (Night), 8.2 (Dawn, with the fill #d9a441 for large
-buttons) or white text on #7a4e00.
+Every text token has a contrast of at least 4.5:1 on the surfaces it is used on; the axe tests of the
+panel and the site check it in both themes.
 
 ## 3. Type
 
 | Font | Role | Why |
 |---|---|---|
 | Space Grotesk | UI text, headings, numbers | geometric and technical, with character; a variable font (22 KB, Latin) |
-| Estedad | Persian text | a modern Persian sans with even stroke weight that sits well next to Space Grotesk; variable (125 KB) |
+| Dastkhat | Persian text | made for interfaces, with square dots that match the geometry of Space Grotesk; the NoEn cut (no Latin letters), variable (95 KB) |
 | IBM Plex Mono | addresses, ports, tokens, logs, config | clear `0`/`O` and `1`/`l`, calm in long logs |
 
-Estedad is limited to Arabic script with `unicode-range`, so mixed lines like
+Dastkhat is limited to Arabic script with `unicode-range`, so mixed lines like
 «تانل روی 203.0.113.5:3080» set the address in Latin type. Digits follow a setting
 (Persian or Latin); addresses, ports and versions are always Latin.
 
@@ -90,7 +85,7 @@ update.
 | `--dur-short` | 200 | toggles, chips, tooltips |
 | `--dur-mid` | 320 | drawers, panels, list changes |
 | `--dur-long` | 560 | page transitions |
-| `--dur-scene` | 1200 | the login descent |
+| `--dur-scene` | 900 | signing in: out of the gallery, to the light |
 
 - Enter with `--ease-out`, leave with `--ease-in` and about 30 % faster.
 - Water uses `--ease-water` and constant speed along a path.
@@ -98,19 +93,19 @@ update.
 - Everything moving has a meaning (traffic, a state change, where something went).
 - `prefers-reduced-motion` and the low-power switch: particles stop (the channel shows
   a still gradient whose brightness follows throughput), transitions become short fades,
-  the loader shows a static logo with a progress line.
+  the loader stands still, with its water in it.
 - Animation pauses in a hidden tab and for parts of the map off screen.
 
 ## 7. Signature pieces
 
-- **Loader:** three wells; a drop falls down one shaft, runs along the sloping channel
-  and leaves as the logo's arrow, in a loop of about 1.6 s. Used at start-up (after the
-  logo draws itself) and for long waits; short waits use a thin water line under the sky
-  strip instead of a spinner.
-- **Login:** a desert night (stars, dunes, the horizon, three wells). The form sits in
-  the sky. Success: the view descends a shaft (1.2 s) into the dashboard. Failure: the
-  field shakes once and the water below ripples. A one-time link signs in by itself,
-  showing the descent.
+- **Logo:** three wells, each deeper than the last, with the light in them and the water under
+  them. [assets/logo.svg](../assets/logo.svg) is the one source; [brand/render.mjs](brand/render.mjs)
+  makes every icon, the README banner and the link preview card from it.
+- **Loader:** a qanat being dug: the ground, four wells one after the other, then the water runs.
+  Used at start-up and while the map is on its way; lists show their own shape while they wait.
+- **Sign-in:** inside the gallery: light down the wells, running water, a bucket and a lamp
+  (panel/web/src/gallery.ts; the site's front page walks through the same one). A key pressed
+  drops into the water, a refusal makes the lamp gutter, success walks out into the light.
 - **The map:** wells on the horizon, channels between them, particles for traffic. Hover a
   channel for its numbers; click it to open the tunnel.
 - **Odometer numbers:** counters roll digit by digit when they change.
@@ -125,22 +120,24 @@ update.
 
 ## 9. Screens
 
-The prototype has every screen of the panel. What each one settles:
+What each screen of the panel settles:
 
 | Screen | Pattern |
 |---|---|
-| **Map** (home) | The live cross-section; key numbers; the tunnel table with switches. |
-| **Servers** | One stratum row per server: a well whose water level is its CPU load, name, location, role, architecture and version, IP and how it is linked to the panel, CPU / memory / network meters (water filling a channel), its tunnels. The row opens a dialog with details and actions (restart the agent; remove, only when it carries no tunnels). |
-| **Add a server** | A dialog: an optional name, who dials (the server dials the panel, recommended; or the panel dials the server), then the one-line command with a join code that works once and counts down from 10 minutes. The dialog waits with the qanat loader and turns to water when the server connects. |
-| **Tunnels** | Filter chips with counts (all, flowing, broken, stopped), search over names, servers and ports, and a table with transport, profile, mode, port count, state, live rate and a switch. |
-| **Tunnel detail** | The tunnel as one channel between its two wells, with the actions (speed test, restart, stop/start, edit, delete). A broken tunnel gets a diagnosis band first: what fails, the likely cause, the steps, and a button that fixes the common case. Then key facts, the traffic chart (5 min live, 1 h, 24 h) with a hover read-out, forwarded ports, the speed test (water rising in a well), both configs as the panel writes them, and events. Delete asks for the tunnel's name. |
-| **The wizard** | Full screen, five steps drawn as wells on a horizon with a channel that fills as you go: servers and who dials, transport and profile (tiles with four traits: hidden, speed, games, CDN), connection (the port checked against the listening server, IPv4 and IPv6 or IPv4 only, the address the dialer uses, the WebSocket path), ports (rules in the manager's syntax, parsed live into chips, with conflicts named: the tunnel or service that holds a port), and review with both configs. Creating digs the channel from both ends while a checklist runs (check, write both files, start both sides, handshake, first stream), then the water runs through. The same wizard edits a tunnel. |
-| **Logs** | A live tail of both servers: filter by tunnel and level, search with highlighting, pause, clear. It follows new lines while you are at the bottom; scrolled up, it counts them on a "jump to the latest" button. |
-| **Settings** | A section list on the side (a scrolling strip on phones) and rows of title, explanation and control: password (with a strength meter), one-time login links with a countdown, two-step sign-in (TOTP), active sessions with revoke, lockout; the panel address with its secret path, TLS (self-signed with its fingerprint, or Let's Encrypt for a domain); language, theme, digits, motion; updates per server; encrypted backup; the audit log. |
+| **Sign-in** | The gallery of a qanat, with the form beside it: the password or a one-time link. Success walks out into the light; failure shakes the field once. |
+| **Map** (home) | What needs a hand first, then one sentence on how things are, the live cross-section with the total rate, the tunnels by traffic and the load of the servers. |
+| **Servers** | A card (or a row) per server: a well whose water level is its CPU load, the meters, its addresses, its usage, and the actions in a menu. An offline server says why and how to bring it back. |
+| **Add a server** | A dialog: a name and one command with a join code that works once and counts down from 10 minutes. The other ways to join are a click away. The dialog waits with the qanat loader and turns to water when the server connects. |
+| **Tunnels** | Filters with counts (all, flowing, broken, stopped), search over names, servers and ports, and a table with transport, ports, state, uptime, live rate and this month's usage. |
+| **Tunnel detail** | The tunnel as one channel between its two wells, with the actions. A broken tunnel gets a diagnosis first: what fails, the likely cause, the steps, and a button for the common case. Under it four tabs: overview, usage, tools (speed test, benchmark) and schedule. Delete asks for the tunnel's name. |
+| **The wizard** | Full screen, four steps: servers, ports, connection, build. The answers are guessed where they can be, the special settings are folded away with what they hold now on the line, and a drawing fills with water as the tunnel takes shape. The last step reads everything over, checks the ports and builds with a checklist; a failure puts both servers back. |
+| **Networks** | The private GRE and VXLAN networks between the servers, with their links, addresses and MTU. |
+| **Logs** | Both sides of a tunnel by time: filter by level, search, pause. It follows new lines. The events are beside it. |
+| **Settings** | A list of parts, each with its own address: security, updates, Telegram, usage, backup, appearance. On a phone, the list first and one part at a time. |
 
-Everywhere: `Ctrl+K` opens commands (new tunnel, add a server, open any tunnel, make a login link); `N` starts a new tunnel; `Esc` closes a dialog or the wizard. Addresses, paths and ports are isolated as left-to-right text inside Persian sentences.
+Everywhere: `Ctrl+K` opens pages and commands; `Esc` closes a dialog or the wizard. Addresses, paths and ports are isolated as left-to-right text inside Persian sentences.
 
 ## 10. Fonts and licences
 
 `fonts/` holds the three fonts (SIL Open Font License 1.1, texts next to them):
-Estedad by Amin Abedi, Space Grotesk by Florian Karsten, IBM Plex Mono by IBM.
+Dastkhat by Dastyar (based on Vazirmatn by Saber Rastikerdar), Space Grotesk by Florian Karsten, IBM Plex Mono by IBM.

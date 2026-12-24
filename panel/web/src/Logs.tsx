@@ -125,7 +125,7 @@ export function LogsPage({ servers }: { servers: ServerInfo[] }) {
               <input type="search" dir="ltr" placeholder={t("logs.search")} aria-label={t("logs.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
             <span className="grow" />
-            <button className={`btn btn-sm ${follow ? "btn-primary" : "btn-ghost"}`} type="button" aria-pressed={follow} title={t(follow ? "logs.followOn" : "logs.followOff")} onClick={() => setFollow(!follow)}>
+            <button className="btn btn-sm btn-ghost" type="button" aria-pressed={follow} title={t(follow ? "logs.followOn" : "logs.followOff")} onClick={() => setFollow(!follow)}>
               <Icon name={follow ? "pause" : "play"} size={16} />
               {t("logs.follow")}
             </button>
@@ -144,7 +144,7 @@ export function LogsPage({ servers }: { servers: ServerInfo[] }) {
               <span className="who">
                 {names.get(l.server) ?? l.server} · {t(`tun.side.${l.role}`)}
               </span>
-              <span>{l.text}</span>
+              <span className="msg" dir="ltr">{l.text}</span>
             </div>
           ))}
         </div>

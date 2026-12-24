@@ -21,10 +21,13 @@ the browser shows no warning.
 Open **Servers**, then **Add server**.
 
 1. Give the server a name, and check the address (the panel's address as that server reaches it).
-2. Leave the **link transport** on *Auto*, or pick one: *TCP*, *KCP*, *WSS* or *QUIC*. This is how the
-   server talks to the panel, not how tunnels work. *Auto* tries them in turn and keeps the one that
-   gets through. *QUIC* is always sealed, so it is the one to try where plain QUIC is filtered; it
-   needs UDP open on the panel's port after the agents port.
+   It joins over the internet; **Change** beside that offers the other ways (a GRE or VXLAN link, or
+   the panel connecting to it).
+2. That is enough for most servers. Under **More options**, the **link transport** is on *Auto*, or
+   pick one: *TCP*, *KCP*, *WSS* or *QUIC*. This is how the server talks to the panel, not how tunnels
+   work. *Auto* tries them in turn and keeps the one that gets through. *QUIC* is always sealed, so it
+   is the one to try where plain QUIC is filtered; it needs UDP open on the panel's port after the
+   agents port.
 3. The panel shows a **join code** and a command. On the other server, as root, run it:
    `kariz-manager --agent kz1_...`
 4. Within seconds the server appears in the list, with its CPU, memory and network.
@@ -33,25 +36,28 @@ The new server opens no port: it connects to the panel. Codes work once, for 10 
 
 ## 3. Make your first tunnel
 
-Open **Tunnels**, then **New tunnel**. The wizard asks five short things and explains the choice you make:
+Open **Tunnels**, then **New tunnel**. It has four steps. What can
+be known is filled in already, a drawing beside the steps shows the tunnel as it takes shape, and a
+step you have been through opens again with a click on its number:
 
 | Step | You choose |
 |---|---|
-| **Servers** | the *entry* (where your users connect) and the *exit* (which reaches the real services); the name is made from the two, change it if you like |
-| **Transport** | the direction, *reverse* (the exit dials the entry; the exit opens no port) or *direct*; the transport; the profile |
-| **Address** | the port the accepting side listens on, and the address the other side reaches it at |
-| **Ports** | what the entry opens for your users: `443, 8080-8090, 2053=53`, TCP, UDP or both |
-| **Build** | a review, then the panel builds both sides and shows every step |
+| **Servers** | the *entry* (where your users connect) and the *exit* (which reaches the real services). With two servers online both are picked for you, and **Swap** turns them around. The name is made from the two, change it if you like |
+| **Ports** | what the entry opens for your users: `443, 8080-8090, 2053=53`, TCP, UDP or both, or one click for a VPN |
+| **Connection** | the transport, each with what it is good for; the direction, *reverse* (the exit dials the entry; the exit opens no port) or *direct*; the profile. The address and the port the two meet at are filled in and shown on one line; **Change** opens them. A *smart* tunnel takes up to four addresses, in the order you prefer: IPv4, IPv6, a private network ([how it moves between them](transports.md#more-than-one-address)) |
+| **Build** | a review, each part with a way back to it, then the panel builds both sides and shows every step |
 
 What most tunnels never change waits under **More options** at the foot of a step, with a line
-that says what is set there now: the encryption, sealed QUIC (on by default), mux and its settings
-on *Transport*; the WebSocket path and Host, the TLS server name and idle connections on
-*Address*; a limit of connections per user address, UDP clients per port and *Real user IPs
-(PROXY protocol)* so Xray sees each user's address (only with `acceptProxyProtocol` on in Xray,
-see [configuration](configuration.md#real-user-addresses-proxy_protocol)) on *Ports*.
+that says what is set there now. On *Ports*: the host the exit reaches them at, a limit of
+connections per user address, UDP clients per port and *Real user IPs (PROXY protocol)* so Xray sees
+each user's address (only with `acceptProxyProtocol` on in Xray, see
+[configuration](configuration.md#real-user-addresses-proxy_protocol)). On *Connection*: the
+encryption, sealed QUIC (on by default), mux and its settings, the WebSocket path and Host, the TLS
+server name and idle connections.
 
 The wizard picks the port for you: 3080 for the first tunnel on a server, then 3081, 3082 and so on, the
-first one that none of that server's tunnels holds. You can type another.
+first one that none of that server's tunnels holds. You can type another. It also says which port has to
+be open in which server's firewall.
 
 Not sure what to pick? The default (reverse, `tcpmux`, `balanced`) is right for most paths; the
 [transport chooser](https://erfan-xray.github.io/Kariz/docs/how-it-works/) answers in four questions.
@@ -65,13 +71,15 @@ step failed and why. You cannot end with half a tunnel.
 
 ## 4. See what is happening
 
-- **Map:** the overview. The key numbers (throughput, with a line of the last minutes),
-  then the map: each server is a well; each tunnel is a channel, with its name and its rate
-  now. Flowing water is traffic, a dashed empty channel is a stopped tunnel, a red pulse is a
-  broken one. Hover for details, click a tunnel to open it. Under the map: the tunnels,
-  **Needs attention** (a broken tunnel, a tunnel that is connected but lets no user through, one
-  whose streams are nearly all taken, an offline server, a busy CPU, servers behind on the
-  version, each with a button to go there) and every server's load.
+- **Map:** the overview. First **Needs attention**, when there is something (a broken tunnel, a tunnel
+  that is connected but lets no user through, one whose streams are nearly all taken, an offline
+  server, a busy CPU, servers behind on the version, each with a button to go there). Then the state of
+  everything in one sentence, the throughput and the connections with a line of the last minutes each, and the map: each server
+  is a well; each tunnel is a channel, with its name and its rate now. Flowing water is traffic, a
+  dashed empty channel is a stopped tunnel, a red pulse is a broken one. Hover for details, click a
+  tunnel to open it; on a phone, tap once for the details and again to open. With more than ten tunnels
+  the names show when you choose a server or a tunnel. Under the map: the tunnels and every server's load. The menu shows how many
+  servers and tunnels need a hand on every page.
 - **The top bar** says *Live* while the panel answers. If it stops answering, a notice says
   so and the page keeps the last numbers until it is back.
 - **Servers:** a card per server with its load, version and link. A server that is **offline**
@@ -134,7 +142,7 @@ estimate. How it is counted: [Status](status.md#wire-what-the-network-really-car
 
 Open the tunnel, then:
 
-- **Edit:** the same wizard, filled in. Both sides change together; if they do not connect again,
+- **Edit:** everything the wizard asks, on one page and filled in. Both sides change together; if they do not connect again,
   the old settings come back.
 - **Move it to other servers:** on the edit page, *Servers* has the entry and the exit to pick (and
   *Swap*). The tunnel is set up and tested on its new servers first, and taken off a server it left
@@ -158,8 +166,8 @@ tunnel (direct or reverse) can run over them, and the tunnel's edit page can mov
 
 ## 7. Keep it safe
 
-In **Settings**: the password, one-time links, and every signed-in device with a *Revoke* button.
-*Download a backup* gives one file locked with a passphrase you choose; keep the passphrase.
+In **Settings, Security**: the password, one-time links, and every signed-in device with a *Revoke* button.
+**Backup**, *Download a backup* gives one file locked with a passphrase you choose; keep the passphrase.
 
 ## 8. Update
 
@@ -172,9 +180,14 @@ checked, and put back if it does not come up). The panel never updates by itself
 - **Ctrl+K** opens a search for pages, commands and tunnels (type a tunnel's name to open it).
 - The address follows the page, so the browser's Back button works and a bookmark opens the
   same page.
-- The top bar switches **Persian / English**, **Night / Dawn**, and a **low-power** mode that
-  stops the animation (also on when your browser asks for less motion).
-- Everything works on a phone.
+- The top bar switches **Persian / English** and **Night / Dawn**. The **low-power** mode, which stops
+  the animation, is in *Settings, Appearance* and in Ctrl+K (it is on by itself when your browser asks
+  for less motion).
+- Everything works on a phone: the pages are in a bar at the bottom, and *More* there has the logs, the
+  settings, the theme, the language and signing out.
+- **On your phone's home screen:** open the panel in Safari, then *Share, Add to Home Screen* (in Chrome on
+  Android: the menu, *Add to Home screen*). It gets the Kariz icon and opens like an app. Sign in there once
+  more: the phone keeps its sign-in apart from the browser's.
 
 ## When something is wrong
 

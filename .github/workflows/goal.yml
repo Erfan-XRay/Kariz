@@ -1,0 +1,53 @@
+name: donation goal
+
+# Copies the donation goal (how much was given for the next release) from the Worker in donate/
+# to goal.json on the branch `live-data`, where the panels read it. This way a panel only ever
+# asks GitHub, and the address of nobody's server reaches the Worker. Does nothing until the
+# Worker's address is set in panel/src/donate.rs.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: donation-goal
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the goal
+        id: goal
+        run: |
+          url=$(sed -n 's/^pub const DONATE_URL: &str = "\(.*\)";$/\1/p' panel/src/donate.rs)
+          if [ -z "$url" ]; then
+            echo "The Worker's address is not set: nothing to publish."
+            exit 0
+          fi
+          curl -fsS --retry 3 --max-time 20 "$url/goal.json" |
+            jq -ce 'if . == null then {} else {version, goal, raised} end' > "$RUNNER_TEMP/goal.json"
+          cat "$RUNNER_TEMP/goal.json"
+          echo "ready=1" >> "$GITHUB_OUTPUT"
+      - name: Publish it if it changed
+        if: steps.goal.outputs.ready
+        run: |
+          if git fetch -q --depth 1 origin live-data; then
+            git checkout -q -B live-data FETCH_HEAD
+          else
+            git checkout -q --orphan live-data
+            git rm -rfq .
+          fi
+          cp "$RUNNER_TEMP/goal.json" goal.json
+          git add goal.json
+          if git diff --cached --quiet; then
+            echo "No change."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Donation goal"
+          git push -q origin live-data

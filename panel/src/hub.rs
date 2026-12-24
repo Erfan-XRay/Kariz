@@ -293,6 +293,8 @@ pub struct Hub {
     pub update_settings: std::sync::OnceLock<crate::updater::UpdateSettings>,
     /// What the last check for a newer release found.
     pub checked: Mutex<crate::updater::Checked>,
+    /// The donation goal of the next release, as last read.
+    pub(crate) goal: tokio::sync::Mutex<crate::donate::Seen>,
     /// The Telegram bot's connect code and how it is going.
     pub telegram: crate::telegram::State,
     /// Agents ports of a server's own (`crate::agent_ports`).
@@ -399,6 +401,7 @@ impl Hub {
             connect_wait,
             update_settings: std::sync::OnceLock::new(),
             checked: Mutex::new(crate::updater::Checked::default()),
+            goal: tokio::sync::Mutex::default(),
             telegram: crate::telegram::State::default(),
             ports: crate::agent_ports::Ports::default(),
             kariz_dir,

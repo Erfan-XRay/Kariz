@@ -24,6 +24,7 @@ export interface Palette {
   text2: string;
   text3: string;
   gold: string;
+  bed: string;
   water: string;
   waterBright: string;
   waterDeep: string;
@@ -67,7 +68,8 @@ export function readPalette(): Palette {
     text: v("--text"),
     text2: v("--text-2"),
     text3: v("--text-3"),
-    gold: night ? "#e9c46a" : "#9a6a10",
+    gold: v("--ochre") || (night ? "#e9c46a" : "#9a6a10"),
+    bed: v("--bed") || (night ? "#06121f" : "#cdb489"),
     water: v("--water"),
     waterBright: v("--water-bright"),
     waterDeep: v("--water-deep"),
@@ -93,7 +95,7 @@ export function fitCanvas(canvas: HTMLCanvasElement) {
 }
 
 export const uiFont = (weight: number, px: number) =>
-  `${weight} ${px}px "Space Grotesk", "Estedad", system-ui, sans-serif`;
+  `${weight} ${px}px "Space Grotesk", "Dastkhat", system-ui, sans-serif`;
 
 export const quad = (p0: { x: number; y: number }, c: { x: number; y: number }, p1: { x: number; y: number }, k: number) => {
   const m = 1 - k;

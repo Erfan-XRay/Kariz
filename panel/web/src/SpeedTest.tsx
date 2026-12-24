@@ -614,7 +614,6 @@ export function SpeedTest({ tunnel }: { tunnel: Tunnel }) {
           </button>
         ) : (
           <button className="btn btn-primary sp-go" type="button" disabled={!canRun || running} onClick={() => void go()}>
-            <span className="shine" />
             <Icon name="bolt" size={18} />
             {phase === "done" || phase === "failed" ? t("sp.again") : t("sp.go")}
           </button>

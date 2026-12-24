@@ -34,6 +34,10 @@ pub struct PairRequest {
     pub listen: String,
     /// The address the dialing side connects to: the accepting server's, as the other sees it.
     pub dial: String,
+    /// `auto` only: other addresses of the accepting server (`host:port`), in the order the
+    /// dialing side tries them when `dial` does not work. Ignored for other transports.
+    #[serde(default)]
+    pub fallbacks: Vec<String>,
     pub pool: Option<u32>,
     pub ws_path: Option<String>,
     pub ws_host: Option<String>,
@@ -128,6 +132,11 @@ impl PairRequest {
             profile: self.profile.clone(),
             listen: accepts.then(|| self.listen.clone()),
             remote: (!accepts).then(|| self.dial.clone()),
+            fallback_remotes: if accepts {
+                Vec::new()
+            } else {
+                self.paths().to_vec()
+            },
             token: token.map(str::to_owned),
             pool: self.pool,
             ws_path: self.ws_path.clone(),
@@ -235,6 +244,15 @@ impl PairRequest {
         }
     }
 
+    /// The other addresses an `auto` tunnel may use (none for any other transport).
+    fn paths(&self) -> &[String] {
+        if self.transport == "auto" {
+            &self.fallbacks
+        } else {
+            &[]
+        }
+    }
+
     /// Whether the tunnel's QUIC packets are sealed.
     fn sealed(&self) -> bool {
         self.quic_obfs && self.transport == "quic"
@@ -293,7 +311,8 @@ impl PairRequest {
             || self.needs_2_4().0
             || self.proxy_version().is_some()
             || self.udp_flows().is_some()
-            || self.own_cert();
+            || self.own_cert()
+            || !self.paths().is_empty();
         if !anything_new {
             return Ok(());
         }
@@ -355,6 +374,13 @@ impl PairRequest {
         {
             bail!("old_agent_cert:{id}:{version}");
         }
+        // Only the dialing side knows of the other addresses.
+        if id == self.acceptor_first()[1]
+            && !self.paths().is_empty()
+            && !release_at_least(version, PATHS_SINCE)
+        {
+            bail!("old_agent_paths:{id}:{version}");
+        }
         Ok(())
     }
 
@@ -393,9 +419,36 @@ impl PairRequest {
         if self.udp_flows().is_some_and(|v| v > 65536) {
             bail!("bad_udp_flows");
         }
+        self.validate_paths()
+    }
+
+    /// The other addresses of an `auto` tunnel: each `host:port` once, few enough, and the
+    /// accepting side on every address (it is reached at more than one).
+    fn validate_paths(&self) -> Result<()> {
+        let paths = self.paths();
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let all: Vec<&String> = std::iter::once(&self.dial).chain(paths).collect();
+        let known = |a: &str| {
+            a.rsplit_once(':')
+                .is_some_and(|(h, p)| !h.is_empty() && p.parse::<u16>().is_ok_and(|p| p > 0))
+        };
+        let twice = (1..all.len()).any(|i| all[..i].contains(&all[i]));
+        if paths.len() > kariz::config::MAX_FALLBACKS || twice || !all.iter().all(|a| known(a)) {
+            bail!("bad_paths");
+        }
+        let listens = self.listen.rsplit_once(':').map_or("", |(h, _)| h);
+        let any6 = all.iter().any(|a| a.starts_with('['));
+        if self.network.is_some() || !(listens == "[::]" || (listens == "0.0.0.0" && !any6)) {
+            bail!("bad_paths_listen");
+        }
         Ok(())
     }
 }
+
+/// The first release whose `auto` takes more than one address to dial.
+const PATHS_SINCE: &str = "3.0.0-beta.1";
 
 /// The first release with the native Paqet transport: raw TCP, its own encrypted KCP wire
 /// and `[tunnel.kcp]` tuning on both sides.
@@ -1582,6 +1635,7 @@ mod tests {
                     encryption: String::new(),
                     listen: None,
                     remote: None,
+                    fallback_remotes: Vec::new(),
                     forwards: Vec::new(),
                     active: Some(true),
                     status: None,
@@ -1598,6 +1652,7 @@ mod tests {
             profile: None,
             listen: "0.0.0.0:3080".into(),
             dial: "1.2.3.4:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: None,
             ws_host: None,
@@ -1654,6 +1709,7 @@ mod tests {
             profile: None,
             listen: "0.0.0.0:3080".into(),
             dial: "1.2.3.4:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: None,
             ws_host: None,
@@ -1717,6 +1773,7 @@ mod tests {
             profile: None,
             listen: "0.0.0.0:3080".into(),
             dial: "1.2.3.4:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: None,
             ws_host: None,
@@ -1759,6 +1816,7 @@ mod tests {
             profile: None,
             listen: "0.0.0.0:3080".into(),
             dial: "1.2.3.4:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: None,
             ws_host: None,
@@ -1798,6 +1856,60 @@ mod tests {
     }
 
     #[test]
+    fn the_other_addresses_go_to_the_dialing_side_of_auto_only() {
+        let req = |transport: &str, listen: &str, others: &[&str]| PairRequest {
+            name: "t".into(),
+            entry: "a".into(),
+            exit: "b".into(),
+            mode: "reverse".into(),
+            transport: transport.into(),
+            listen: listen.into(),
+            dial: "1.2.3.4:3080".into(),
+            fallbacks: others.iter().map(|a| (*a).to_owned()).collect(),
+            ..Default::default()
+        };
+        let v4 = ["5.6.7.8:3080", "10.77.0.1:3080"];
+        let r = req("auto", "0.0.0.0:3080", &v4);
+        r.validate().unwrap();
+        // Reverse: the exit dials.
+        let (entry, exit) = r.specs(None, None);
+        assert!(entry.fallback_remotes.is_empty());
+        assert_eq!(exit.fallback_remotes, v4);
+        // Only the side that dials must be new.
+        assert!(r.require_version("a", "2.9.1").is_ok());
+        assert!(r.require_version("b", "3.0.0-beta.1").is_ok());
+        assert_eq!(
+            r.require_version("b", "2.9.1").unwrap_err().to_string(),
+            "old_agent_paths:b:2.9.1"
+        );
+        // Another transport has one address, and needs nothing new.
+        let r = req("kcp", "0.0.0.0:3080", &v4);
+        assert!(r.specs(None, None).1.fallback_remotes.is_empty());
+        assert!(r.require_version("b", "2.9.1").is_ok());
+
+        let why = |listen: &str, others: &[&str]| {
+            req("auto", listen, others)
+                .validate()
+                .err()
+                .map(|e| e.to_string())
+        };
+        let bad = Some("bad_paths");
+        assert_eq!(why("0.0.0.0:3080", &["1.2.3.4:3080"]).as_deref(), bad);
+        assert_eq!(why("0.0.0.0:3080", &["5.6.7.8"]).as_deref(), bad);
+        assert_eq!(
+            why("0.0.0.0:3080", &["a:1", "b:1", "c:1", "d:1"]).as_deref(),
+            bad
+        );
+        // IPv6 answers only where the accepting side listens on it, and a private address
+        // alone is no place to be reached at a second one.
+        let listen = Some("bad_paths_listen");
+        let v6 = ["[2001:db8::1]:3080"];
+        assert_eq!(why("0.0.0.0:3080", &v6).as_deref(), listen);
+        assert_eq!(why("[::]:3080", &v6), None);
+        assert_eq!(why("10.77.0.1:3080", &v4).as_deref(), listen);
+    }
+
+    #[test]
     fn the_udp_flow_limit_goes_to_the_entry_side_and_needs_the_release_that_writes_it() {
         let req = |flows: Option<u32>| PairRequest {
             name: "t".into(),
@@ -1808,6 +1920,7 @@ mod tests {
             profile: None,
             listen: "0.0.0.0:3080".into(),
             dial: "1.2.3.4:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: None,
             ws_host: None,
@@ -1890,6 +2003,7 @@ mod tests {
             profile: None,
             listen: "0.0.0.0:3080".into(),
             dial: "1.2.3.4:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: None,
             ws_host: None,
@@ -1951,6 +2065,7 @@ mod tests {
             profile: None,
             listen: "0.0.0.0:3080".into(),
             dial: "1.2.3.4:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: None,
             ws_host: None,
@@ -1992,6 +2107,7 @@ mod tests {
             listen: "0.0.0.0:3080".into(),
             // A private (GRE) address, or another address of the server.
             dial: "10.77.0.2:3080".into(),
+            fallbacks: Vec::new(),
             pool: None,
             ws_path: Some("/".into()),
             ws_host: ws_host.map(str::to_owned),

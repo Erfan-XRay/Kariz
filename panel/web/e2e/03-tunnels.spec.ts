@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import net from "node:net";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
@@ -64,19 +65,30 @@ async function next(page: Page) {
   await page.locator(".wz-foot .btn-primary").click();
 }
 
-/** The wizard for a reverse tcpmux tunnel from this server to the agent. */
-async function fillWizard(page: Page, opts: { name: string; front: number; dial?: string }) {
+/** Opens the wizard and takes this server as the entry and the agent as the exit, under this name. */
+async function pickServers(page: Page, name: string) {
   await page.locator(".page-band .btn-primary").click();
-  await page.locator("#wz-name").fill(opts.name);
   await page.locator(".pick-list").nth(0).locator("button").nth(0).click();
   await page.locator(".pick-list").nth(1).locator("button").nth(1).click();
-  await next(page); // kind: reverse, tcpmux, balanced
-  await next(page);
-  await page.locator("#wz-port").fill(String(await freePort()));
-  if (opts.dial) await page.locator("#wz-dial").fill(opts.dial);
+  await page.locator("#wz-name").fill(name);
+}
+
+/** The address and the port are one line until they are to be changed. */
+async function openAddress(page: Page) {
+  const change = page.locator(".wz-step .given").getByRole("button", { name: "Change" });
+  if (await change.count()) await change.click();
+}
+
+/** The wizard for a reverse tcpmux tunnel from this server to the agent. */
+async function fillWizard(page: Page, opts: { name: string; front: number; dial?: string }) {
+  await pickServers(page, opts.name);
   await next(page);
   // listen on `front`, reach the echo server's port
   await page.locator("#wz-ports").fill(`${opts.front}=${echoPort}`);
+  await next(page); // the connection: reverse, tcpmux, balanced
+  await openAddress(page);
+  await page.locator("#wz-port").fill(String(await freePort()));
+  if (opts.dial) await page.locator("#wz-dial").fill(opts.dial);
   await next(page); // review
 }
 
@@ -98,13 +110,7 @@ test("a server is added with a join code and comes online", async ({ page }) => 
 test("the wizard asks for UDP clients per port only when the tunnel forwards UDP", async ({ page }) => {
   await signIn(page);
   await goTo(page, "tunnels");
-  await page.locator(".page-band .btn-primary").click();
-  await page.locator("#wz-name").fill("udp-check");
-  await page.locator(".pick-list").nth(0).locator("button").nth(0).click();
-  await page.locator(".pick-list").nth(1).locator("button").nth(1).click();
-  await next(page);
-  await next(page);
-  await page.locator("#wz-port").fill(String(await freePort()));
+  await pickServers(page, "udp-check");
   await next(page);
   await page.locator("#wz-ports").fill("4433");
   // TCP: nothing about UDP (its limits are folded under More options)
@@ -121,6 +127,93 @@ test("the wizard asks for UDP clients per port only when the tunnel forwards UDP
   await page.getByRole("button", { name: "TCP", exact: true }).click();
   await expect(page.locator("#wz-udpflows")).toHaveCount(0);
   await page.keyboard.press("Escape");
+});
+
+test("a smart tunnel takes several addresses and keeps the order they are put in", async ({ page }) => {
+  await signIn(page);
+  await goTo(page, "tunnels");
+  await pickServers(page, "smart-check");
+  await next(page);
+  await page.locator("#wz-ports").fill("4433");
+  await next(page);
+  await page.getByRole("button", { name: "smart", exact: true }).click();
+  await openAddress(page);
+  const port = String(await freePort());
+  await page.locator("#wz-port").fill(port);
+  const rows = () => page.locator(".paths .arr-name > span:first-child").allInnerTexts();
+  // Whatever the panel guessed goes: the test puts its own in.
+  while ((await rows()).length) await page.getByRole("button", { name: /^Remove / }).first().click();
+  const add = async (addr: string) => {
+    await page.locator("#wz-path").fill(addr);
+    await page.locator("#wz-path").press("Enter");
+  };
+  await next(page);
+  await expect(page.locator(".wz-step, .wz-foot").getByText(/Address of/).first()).toBeVisible();
+  await add("203.0.113.5");
+  await add("203.0.113.5:3080");
+  await expect(page.getByText(/Not an IP or a domain/)).toBeVisible();
+  await add("[2001:db8::5]");
+  await add("example.com");
+  expect(await rows()).toEqual(["203.0.113.5", "2001:db8::5", "example.com"]);
+  // IPv6 first, with its button; the domain goes.
+  await page.getByRole("button", { name: "Move 2001:db8::5 up" }).click();
+  await page.getByRole("button", { name: "Remove example.com" }).click();
+  expect(await rows()).toEqual(["2001:db8::5", "203.0.113.5"]);
+  await next(page);
+  // The review: the listening side takes IPv6 too, the other one has both, in this order.
+  const review = page.locator(".review");
+  await expect(review).toContainText(`[::]:${port}`);
+  await expect(review).toContainText(`[2001:db8::5]:${port} → 203.0.113.5:${port}`);
+  await page.keyboard.press("Escape");
+});
+
+test("the wizard says what is missing, goes back by its steps, and asks before it is left", async ({ page }) => {
+  await signIn(page);
+  await goTo(page, "tunnels");
+  await pickServers(page, "Not A Name");
+  await next(page);
+  await expect(page.locator("#wz-err")).toContainText(/small Latin letters/i);
+  await page.locator("#wz-name").fill("steps-check");
+  await expect(page.locator("#wz-err")).toHaveCount(0);
+  // Enter in a field is Next
+  await page.locator("#wz-name").press("Enter");
+  await next(page);
+  await expect(page.locator(".wz-step .err")).toContainText(/at least one port/i);
+  await page.locator("#wz-ports").fill("4433");
+  await page.locator("#wz-ports").press("Enter");
+  await expect(page.locator(".steps li.now")).toContainText("Connection");
+  // a step that is done opens again, and what was typed is still there
+  await page.locator(".steps .step-btn").nth(0).click();
+  await expect(page.locator("#wz-name")).toHaveValue("steps-check");
+  await page.locator(".steps .step-btn").nth(2).click();
+  await expect(page.locator(".steps li.now")).toContainText("Connection");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Keep going" }).click();
+  await expect(page.locator(".wizard")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Leave", exact: true }).click();
+  await expect(page.locator(".wizard")).toHaveCount(0);
+});
+
+test("every step of the wizard passes axe and fits a phone", async ({ page }) => {
+  for (const [width, lang, theme] of [[1280, "en", "dawn"], [375, "fa", "night"]] as const) {
+    await page.setViewportSize({ width, height: 812 });
+    await signIn(page);
+    await page.evaluate(([l, th]) => (localStorage.setItem("kariz.lang", l), localStorage.setItem("kariz.theme", th)), [lang, theme]);
+    await page.reload();
+    await expect(page.locator("#app .rail")).toBeVisible({ timeout: 30_000 });
+    await goTo(page, "tunnels");
+    await pickServers(page, "axe-check");
+    for (let step = 0; step < 4; step++) {
+      if (step === 1) await page.locator("#wz-ports").fill("4433, 8080-8090");
+      await page.waitForTimeout(500);
+      const { violations } = await new AxeBuilder({ page }).include(".wizard").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(violations.map((v) => `step ${step}: ${v.id} ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+      const wide = await page.evaluate(() => { const b = document.querySelector(".wz-body")!; return b.scrollWidth - b.clientWidth; });
+      expect(wide, `step ${step} is wider than ${width}`).toBeLessThanOrEqual(1);
+      if (step < 3) await next(page);
+    }
+  }
 });
 
 test.describe("the tunnel", () => {

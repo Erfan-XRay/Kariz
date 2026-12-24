@@ -102,6 +102,8 @@ daemon -> client   ---\n<JSON document>\n
 | فیلد | معنی |
 |---|---|
 | `connected` | با mux (و QUIC): دست‌کم یک session بالاست. بدون mux: آخرین تلاش برای اتصال یا احراز هویت موفق بوده |
+| `transport` | با `auto`: ترنسپورتی که sessionها الان روی آن‌اند (هنگام جابه‌جایی `kcp+tcpmux`) |
+| `remote` | با `auto`، روی سمت وصل‌شونده: نشانی‌ای که به آن وصل‌اند (یکی از `remote` و `fallback_remotes`) |
 | `sessions` | sessionهای زنده؛ بدون mux برابر `null` |
 | `sessions_wanted` | تعدادی که سمت وصل‌شونده بالا نگه می‌دارد (`mux.connections`)؛ روی سمت پذیرنده و بدون mux برابر `null` |
 | `connected_secs` | قدیمی‌ترین session زنده چند ثانیه است بالاست (بدون mux: از آخرین موفقیت)؛ وقتی وصل نیست `null` |

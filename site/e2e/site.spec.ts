@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { FrameLocator, Page } from "@playwright/test";
 
 const B = "/Kariz";
 const PAGES = [
@@ -32,11 +32,10 @@ for (const theme of ["night", "dawn"] as const) {
   for (const path of PAGES) {
     test(`${path} passes axe (${theme})`, async ({ page }) => {
       await open(page, path, theme);
-      // The hero and its scroll are pictures with no words in them; the demo has its own tests.
+      // The demo has its own tests.
       const r = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .exclude("iframe")
-        .exclude("[data-hero-canvas]")
         .analyze();
       expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
@@ -172,49 +171,114 @@ test("reduced motion holds the hero still and one screen tall", async ({ page })
   expect(h).toBeLessThanOrEqual(vh + 1);
 });
 
-test("the hero goes down the well as the page scrolls, and its words leave", async ({ page }) => {
+test("scrolling walks through the gallery: the words change at each stop", async ({ page }) => {
   await open(page, "/");
   await expect(page.locator(".hero")).toHaveClass(/ready/);
-  const text = page.locator(".hero-text");
-  await expect(text).toHaveCSS("opacity", "1");
-  await page.evaluate(() => window.scrollTo({ top: window.innerHeight * 0.9, behavior: "instant" }));
-  await expect(text).not.toHaveCSS("opacity", "1");
-  await expect(text).toHaveAttribute("inert", "");
+  const words = page.locator("[data-stop]");
+  await expect(words).toHaveCount(4);
+  for (const [i, at] of [0, 0.29, 0.53, 0.77].entries()) {
+    await page.evaluate((k) => {
+      const s = document.querySelector<HTMLElement>(".hero")!;
+      window.scrollTo({ top: (s.offsetHeight - window.innerHeight) * k, behavior: "instant" });
+    }, at);
+    await expect(words.nth(i)).toHaveCSS("opacity", "1");
+    // One group at a time can be read or reached with the keyboard.
+    await expect(page.locator("[data-stop]:not([inert])")).toHaveCount(1);
+  }
 });
 
 for (const theme of ["night", "dawn"] as const) {
-  test(`the journey ends in the page's own colour, with no seam (${theme})`, async ({ page }) => {
+  test(`the walk ends in the page's own colour, and the bar takes the page's theme (${theme})`, async ({ page }) => {
     await open(page, "/", theme);
     await expect(page.locator(".hero")).toHaveClass(/ready/);
+    await expect(page.locator(".top")).toHaveAttribute("data-theme", "night");
     await page.evaluate(() => {
       const s = document.querySelector<HTMLElement>(".hero")!;
       window.scrollTo({ top: s.offsetTop + s.offsetHeight - window.innerHeight, behavior: "instant" });
     });
-    // The first frame builds the underground, so wait for the picture rather than a fixed time.
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() => {
-            const c = document.querySelector<HTMLCanvasElement>("[data-hero-canvas]")!;
-            const d = c.getContext("2d")!.getImageData(Math.round(c.width / 2), c.height - 2, 1, 1).data;
-            const probe = document.createElement("i");
-            probe.style.color = "var(--bg)";
-            document.body.append(probe);
-            const m = getComputedStyle(probe).color.match(/\d+/g)!.map(Number);
-            probe.remove();
-            return Math.max(...[0, 1, 2].map((i) => Math.abs(d[i] - m[i])));
-          }),
-        { message: "the bottom of the last frame is the page's background" },
-      )
-      .toBeLessThanOrEqual(3);
+    await expect(page.locator("[data-gallery]")).toHaveCSS("opacity", "0");
+    await page.locator("#s1").scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo({ top: document.querySelector<HTMLElement>(".stratum")!.offsetTop, behavior: "instant" }));
+    await expect(page.locator(".top")).not.toHaveAttribute("data-theme");
   });
 }
 
-test("the panel demo runs in the page, in the page's language", async ({ page }) => {
-  await open(page, "/fa/try/");
-  const demo = page.frameLocator("iframe");
-  await expect(demo.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(demo.getByRole("button", { name: /kariz|ورود/i }).first()).toBeVisible();
+/** Signs in to the demo with its password. */
+async function signIn(demo: FrameLocator) {
+  await demo.locator("#pw").fill("kariz");
+  await demo.locator("form button[type=submit]").click();
+  await expect(demo.locator("#app.is-on")).toBeVisible({ timeout: 15_000 });
+}
+
+test("without a graphics card the gallery is a still picture, and the walk goes on", async ({ page }) => {
+  await page.addInitScript(() => {
+    const ask = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (name: number) {
+      return name === 0x9246 ? "ANGLE (Google, Vulkan (SwiftShader Device), SwiftShader driver)" : ask.call(this, name);
+    };
+  });
+  for (const path of ["/", "/demo/index.html?lang=en"]) {
+    await page.goto(`${B}${path}`);
+    await expect(page.locator("picture img").first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.locator(".is-live")).toHaveCount(0);
+  }
+});
+
+for (const [path, lang, dir, wizard, theme] of [
+  ["/try/", "en", "ltr", "New tunnel", "dawn"],
+  ["/fa/try/", "fa", "rtl", "تانل تازه", "night"],
+] as const) {
+  test(`the demo is the panel, in the page's language and theme (${lang}, ${theme})`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await open(page, path, theme);
+    const demo = page.frameLocator("iframe");
+    await expect(demo.locator("html")).toHaveAttribute("dir", dir);
+    await expect(demo.locator("html")).toHaveAttribute("lang", lang);
+    await expect(demo.locator("html")).toHaveAttribute("data-theme", theme);
+    // The frame ends below the fold of this window: down to it, as a reader would go.
+    await page.locator("iframe").evaluate((f) => f.scrollIntoView({ block: "end" }));
+    // A trial click fails if something lies over the note, which being visible does not.
+    await demo.locator(`.demo-note[lang=${lang}]`).click({ trial: true });
+    await signIn(demo);
+    await expect(demo.locator(".t-row")).toHaveCount(6);
+    // A tunnel through the wizard, from its first question to flowing water.
+    await demo.locator(".rail-item").nth(2).click();
+    await demo.getByRole("button", { name: wizard }).click();
+    const steps = demo.locator(".wizard .steps li");
+    await expect(steps).toHaveCount(4);
+    const picks = demo.locator(".wizard .pick-list");
+    await picks.nth(0).getByRole("radio").nth(0).click();
+    await picks.nth(1).getByRole("radio").nth(3).click();
+    const next = demo.locator(".wz-foot .btn-primary");
+    await next.click();
+    await demo.locator("#wz-ports").fill("5555");
+    await next.click();
+    await next.click();
+    await next.click();
+    await expect(demo.locator(".wizard .steps li.done")).toHaveCount(4, { timeout: 20_000 });
+    await next.click();
+    await expect(demo.locator("table.tunnels tbody tr")).toHaveCount(7);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("the demo fits a phone, with its bar at the bottom", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${B}/demo/index.html?lang=fa`);
+  const demo = page.locator("body");
+  await demo.locator("#pw").fill("kariz");
+  await demo.locator("form button[type=submit]").click();
+  await expect(demo.locator("#app.is-on")).toBeVisible({ timeout: 15_000 });
+  for (const at of ["map", "servers", "tunnels", "tunnels/backup", "networks", "logs", "settings/bak"]) {
+    await page.goto(`${B}/demo/index.html?lang=fa#/${at}`);
+    await expect(demo.locator(".page.is-on")).toBeVisible();
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(over, `${at} is wider than the phone by ${over}px`).toBeLessThanOrEqual(1);
+  }
+  const bar = await demo.locator(".rail").boundingBox();
+  expect(bar!.y).toBeGreaterThan(700);
 });
 
 test("a page that is not there says so, with a way out", async ({ page }) => {
@@ -223,13 +287,28 @@ test("a page that is not there says so, with a way out", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This page is not here." })).toBeVisible();
 });
 
-test("the guided tour signs in and takes the demo to each screen", async ({ page }) => {
-  await open(page, "/docs/tour/");
-  const demo = page.frameLocator("iframe");
-  await expect(demo.locator("#login.is-on")).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Next" }).click(); // the map: signs in first
-  await expect(demo.locator("#app.is-on")).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Next" }).click(); // servers
-  await expect(demo.locator(".tour-hi")).toHaveId("srv-add");
-  await expect(page.getByRole("status")).toContainText("3 of 9");
-});
+for (const [path, next, total] of [
+  ["/docs/tour/", "Next", "9 of 9"],
+  ["/fa/docs/tour/", "بعدی", "9 از 9"],
+] as const) {
+  test(`the guided tour signs in and rings something at every step (${path})`, async ({ page }) => {
+    await open(page, path);
+    const demo = page.frameLocator("iframe");
+    await expect(demo.locator("#login.is-on")).toBeVisible({ timeout: 15_000 });
+    await expect(demo.locator(".login-field.tour-hi")).toBeVisible();
+    // The steps after signing in, by what each one rings.
+    for (const ring of [".scene", ".btn-primary", ".btn-primary", ".wz-step", ".diagnosis", ".log-card", "#set-bak", ".search-btn"]) {
+      await page.getByRole("button", { name: next }).click();
+      await expect(demo.locator(`${ring}.tour-hi`)).toBeVisible({ timeout: 15_000 });
+      await expect(demo.locator(".tour-hi")).toHaveCount(1);
+    }
+    await expect(demo.locator(".wizard")).toHaveCount(0);
+    await expect(page.locator("[data-count]")).toContainText(total);
+    // Back from the wizard's step to the list: the wizard is gone again.
+    await page.locator("[data-step='4'] .tour-head").click();
+    await expect(demo.locator(".wizard")).toBeVisible();
+    await page.locator("[data-step='3'] .tour-head").click();
+    await expect(demo.locator(".page-band .btn-primary.tour-hi")).toBeVisible();
+    await expect(demo.locator(".wizard")).toHaveCount(0);
+  });
+}

@@ -77,7 +77,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     html.lang = lang;
     html.dir = lang === "fa" ? "rtl" : "ltr";
     html.dataset.theme = theme;
-  }, [lang, theme]);
+    html.classList.toggle("is-low", low);
+    // The phone's own bar over the app takes the page's colour.
+    // the top of the sky (Desert.tsx) as it is on a phone, where the bar above it takes this colour
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = theme === "night" ? "#121d32" : "#edecea";
+  }, [lang, theme, low]);
 
   const t = useCallback(
     (key: string, vars?: Record<string, string | number>) => {

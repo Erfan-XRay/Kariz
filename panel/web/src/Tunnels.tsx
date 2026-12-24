@@ -249,7 +249,13 @@ function SideFacts({ side, label }: { side: Tunnel["entry"]; label: string }) {
           <>
             <dt>{t("td.target")}</dt>
             <dd className="mono" dir="ltr">
-              {side.tunnel.remote}
+              {[side.tunnel.remote, ...(side.tunnel.fallback_remotes ?? [])].map((addr, i, all) => (
+                <span className="td-path" key={addr}>
+                  {all.length > 1 && <span className="muted">{num(i + 1)}. </span>}
+                  {addr}
+                  {all.length > 1 && s?.peer.connected && s.peer.remote === addr && <span className="tag via">{t("paths.now")}</span>}
+                </span>
+              ))}
             </dd>
           </>
         )}
@@ -484,7 +490,6 @@ function TunnelPage({
             </ol>
           </div>
           <button className="btn btn-primary btn-sm" type="button" onClick={() => onAct("restart")}>
-            <span className="shine" />
             <Icon name="restart" size={18} />
             {t("tun.restart")}
           </button>
@@ -506,13 +511,11 @@ function TunnelPage({
           </div>
           {tunnel.blocked === "full" ? (
             <button className="btn btn-primary btn-sm" type="button" disabled={!tunnel.paired} onClick={() => onEdit()}>
-              <span className="shine" />
               <Icon name="edit" size={18} />
               {t("tun.edit")}
             </button>
           ) : (
             <button className="btn btn-primary btn-sm" type="button" onClick={() => onAct("restart")}>
-              <span className="shine" />
               <Icon name="restart" size={18} />
               {t("tun.restart")}
             </button>
@@ -529,7 +532,6 @@ function TunnelPage({
             <p>{t("td.diagOffText")}</p>
           </div>
           <button className="btn btn-primary btn-sm" type="button" onClick={() => onAct("start")}>
-            <span className="shine" />
             <Icon name="play" size={18} />
             {t("tun.start")}
           </button>
@@ -906,11 +908,10 @@ export function TunnelsPage({
             {loaded && tunnels.length > 1 && (
               <button className="btn btn-ghost btn-sm" type="button" onClick={() => setOrder(tunnels.map((x) => x.name))}>
                 <Icon name="arrange" size={18} />
-                {t("arr.start")}
+                <span className="btn-word">{t("arr.start")}</span>
               </button>
             )}
             <button className="btn btn-primary btn-sm" type="button" disabled={online.length < 2} title={online.length < 2 ? t("tun.needTwo") : undefined} onClick={() => setWizard(true)}>
-              <span className="shine" />
               <Icon name="plus" size={18} />
               {t("tun.new")}
             </button>
@@ -930,11 +931,16 @@ export function TunnelsPage({
             title={t("t.emptyTitle")}
             text={online.length < 2 ? t("tun.needTwo") : t("tun.empty")}
             action={
-              online.length >= 2 && (
+              online.length >= 2 ? (
                 <button className="btn btn-primary btn-sm" type="button" onClick={() => setWizard(true)}>
                   <Icon name="plus" size={18} />
                   {t("tun.new")}
                 </button>
+              ) : (
+                <a className="btn btn-primary btn-sm" href="#/servers">
+                  <Icon name="plus" size={18} />
+                  {t("srv.add")}
+                </a>
               )
             }
           />

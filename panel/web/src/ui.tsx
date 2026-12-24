@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import { FA_DIGITS } from "./i18n";
 import { useApp } from "./store";
 import { copyText } from "./clipboard";
@@ -58,6 +58,7 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M12 5v2.5M5.5 8.5l1.6 1.6M18.5 8.5l-1.6 1.6" />
     </>
   ),
+  drop: <path d="M12 3.5c3.4 4 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.1-6 5.5-10Z" />,
   leaf: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,
   bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z" />,
   play: <path d="M8 5.5v13l10.5-6.5L8 5.5Z" />,
@@ -125,6 +126,13 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h10" />,
+  language: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5Z" />
+    </>
+  ),
   more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="3" />,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="3" />,
   arrange: <path d="M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3" />,
@@ -254,14 +262,18 @@ const FOCUSABLE =
  * Keeps the keyboard inside a modal: Tab and Shift+Tab go round its controls instead of out
  * into the page behind it, and when it closes focus goes back to what opened it.
  */
+const traps: HTMLElement[] = [];
+
 export function useFocusTrap(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
+    traps.push(box);
     const opener = document.activeElement as HTMLElement | null;
     const controls = () => [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => n.getClientRects().length > 0);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
+      // Of two open boxes (a question over the wizard) only the one on top holds the focus.
+      if (e.key !== "Tab" || traps[traps.length - 1] !== box) return;
       const list = controls();
       if (list.length === 0) return e.preventDefault();
       const first = list[0];
@@ -279,6 +291,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>) {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      traps.splice(traps.indexOf(box), 1);
       opener?.focus?.();
     };
   }, [ref]);
@@ -388,11 +401,37 @@ export function ChannelLink({ variant }: { variant: "square" | "chip" }) {
   );
 }
 
-/** A row of choices, one pressed. */
+/**
+ * Where the chosen child of a box is, so one mark can slide to it instead of every option
+ * lighting up on its own. It follows the box when it changes size or wraps to two lines.
+ */
+export function useMark(box: RefObject<HTMLElement | null>, chosen: string, on: unknown): CSSProperties | null {
+  const [at, setAt] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const place = () => {
+      const it = [...el.querySelectorAll<HTMLElement>(chosen)].find((n) => n.offsetWidth > 0);
+      const next = it ? { x: it.offsetLeft, y: it.offsetTop, w: it.offsetWidth, h: it.offsetHeight } : null;
+      setAt((old) => (old && next && old.x === next.x && old.y === next.y && old.w === next.w && old.h === next.h ? old : next));
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    for (const c of el.children) watch.observe(c);
+    return () => watch.disconnect();
+  }, [box, chosen, on]);
+  return at && { width: at.w, height: at.h, transform: `translate(${at.x}px, ${at.y}px)` };
+}
+
 /** Buttons of which one is on. An option can carry a count, shown as a badge beside its label. */
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string, string?][]; onChange: (v: T) => void; label?: string }) {
+  const { lang } = useApp();
+  const box = useRef<HTMLDivElement>(null);
+  const mark = useMark(box, '[aria-pressed="true"]', `${value}${lang}${options.length}`);
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className="seg" role="group" aria-label={label} ref={box}>
+      {mark && <span className="seg-mark" aria-hidden="true" style={mark} />}
       {options.map(([v, label, count]) => (
         <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>
           {label}
@@ -652,7 +691,11 @@ export function Sparkline({ values, className = "" }: { values: number[]; classN
   const W = 120;
   const H = 32;
   const top = Math.max(...values, 0.0001);
-  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 2 - (v / top) * (H - 6)]);
+  // It shows the change, not the amount (the number is next to it): from zero, thousands of
+  // connections that come and go by a few dozen are a flat line. The range is never under a
+  // fifth of the amount, so a ripple does not look like a storm.
+  const low = Math.max(0, Math.min(...values, top * 0.8) - top * 0.1);
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, H - 2 - ((v - low) / (top - low)) * (H - 6)]);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
   return (
     <svg className={`spark ${className}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
@@ -676,12 +719,42 @@ export function Empty({ icon, title, text, action }: { icon: string; title: stri
   );
 }
 
-/** Grey shapes where content is about to be. */
+/** A qanat being dug and filled: shown while the panel, or its map, is on its way. */
+export function QanatLoader() {
+  const wells = [40, 100, 160, 220];
+  const floor = (x: number) => 78 + x * 0.075;
+  return (
+    <svg className="qdig" viewBox="0 0 260 112" aria-hidden="true">
+      <defs>
+        <linearGradient id="qd-light" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--ray)" stopOpacity="0.75" />
+          <stop offset="1" stopColor="var(--ray)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path className="bed" pathLength={1} d="M14 79 Q130 90 246 96.5" />
+      {wells.map((x, i) => (
+        <g key={x}>
+          <line className={`shaft w${i + 1}`} pathLength={1} x1={x} y1={30} x2={x} y2={floor(x)} />
+          <path className={`ray w${i + 1}`} style={{ animationDelay: `${i * 350}ms` }} d={`M${x - 2.6} 30 L${x + 2.6} 30 L${x + 8} ${floor(x) + 4} L${x - 8} ${floor(x) + 4} Z`} />
+          <path className={`mound w${i + 1}`} d={`M${x - 13} 30 Q${x} 15 ${x + 13} 30 Z`} />
+        </g>
+      ))}
+      <path className="ground" pathLength={1} d="M4 30 H256" />
+      <path className="water" pathLength={1} d="M14 79 Q130 90 246 96.5" />
+      <path className="glint" pathLength={1} d="M14 79 Q130 90 246 96.5" />
+    </svg>
+  );
+}
+
+/** Shapes where content is about to be. */
 export function Skeleton({ rows = 3, height = 56 }: { rows?: number; height?: number }) {
   return (
     <div className="skeleton" aria-hidden="true">
       {Array.from({ length: rows }, (_, i) => (
-        <i key={i} style={{ height }} />
+        <i key={i} style={{ height, animationDelay: `${i * 80}ms` }}>
+          <b />
+          <b />
+        </i>
       ))}
     </div>
   );

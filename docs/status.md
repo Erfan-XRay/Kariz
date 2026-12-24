@@ -111,6 +111,8 @@ Readers must ignore fields they do not know: later versions add fields and raise
 | Field | Meaning |
 |---|---|
 | `connected` | with mux (and QUIC): at least one session is up. Without mux: the last attempt to connect or authenticate succeeded |
+| `transport` | with `auto`: the transport the sessions use now (`kcp+tcpmux` while they move) |
+| `remote` | with `auto`, on the dialing side: the address they go to (one of `remote` and `fallback_remotes`) |
 | `sessions` | live sessions; `null` without mux |
 | `sessions_wanted` | how many the dialing side keeps up (`mux.connections`); `null` on the accepting side and without mux |
 | `connected_secs` | how long the oldest live session has been up (without mux: since the last success); `null` while not connected |
