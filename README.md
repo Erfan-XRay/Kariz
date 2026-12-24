@@ -60,6 +60,9 @@ signature and opens a menu. Choose **Install the web panel here**: it prints the
 one-time login link. From then on you work in the browser. Add your other servers (each runs one command
 with a code from the panel), then make a tunnel between any two of them with the wizard.
 
+In a container instead: [Docker](docs/docker.md) builds the same two programs from source
+(`docker build -t kariz .`) and runs them as the panel or as an agent.
+
 Want to look first? The [live demo](https://erfan-xray.github.io/Kariz/try/) runs the real panel on sample data.
 
 ## What you get

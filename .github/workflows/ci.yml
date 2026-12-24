@@ -295,6 +295,139 @@ jobs:
       - if: failure()
         run: sudo journalctl -u 'kariz@*' -u kariz-panel -u kariz-agent --no-pager -n 200
 
+  # The container image (Dockerfile): the panel and an agent run in containers on the host's
+  # network, with volumes for their settings, and make a tunnel between them with traffic
+  # through it. Both run their tunnels as child processes (services = "process": there is no
+  # systemd in a container) and the agent keeps its identity when its container restarts.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck docker/entrypoint.sh
+      - run: docker build -t kariz:ci .
+      - name: The image has both programs; the compose file is valid
+        run: |
+          docker run --rm kariz:ci kariz --version
+          docker run --rm kariz:ci kariz-panel --version
+          docker compose config >/dev/null
+      - name: "The panel in a container: first start, sign-in link, the web app"
+        run: |
+          docker run -d --name panel --network host \
+            -e KARIZ_HOST=127.0.0.1 -e KARIZ_PANEL_PORT=28443 -e KARIZ_AGENT_PORT=29001 \
+            kariz:ci panel
+          for _ in $(seq 1 30); do
+            docker logs panel 2>&1 | grep -q 'sign-in link' && break
+            sleep 1
+          done
+          docker logs panel
+          link=$(docker logs panel 2>&1 | grep -o 'https://[^ ]*#t=[0-9a-f]*' | head -n 1)
+          test -n "$link"
+          base=${link%%#*}
+          token=${link##*#t=}
+          # The real web app, built and embedded, not the placeholder page.
+          for _ in $(seq 1 30); do
+            curl -skf "$base" > index.html && break
+            sleep 1
+          done
+          grep -q '<div id="root">' index.html
+          ! grep -q 'not built into this binary' index.html
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:28443/nothing)" = 404
+          docker exec panel grep -q '^services = "process"' /etc/kariz-panel/panel.toml
+          docker exec panel grep -q '^agent_listen = "0.0.0.0:29001"' /etc/kariz-panel/panel.toml
+          curl -sk -c jar -H 'Content-Type: application/json' -d "{\"token\":\"$token\"}" "${base}api/link" > signin.json
+          csrf=$(sed -n 's/.*"csrf":"\([0-9a-f]*\)".*/\1/p' signin.json)
+          test -n "$csrf"
+          {
+            echo "base=$base"
+            echo "csrf=$csrf"
+          } >> "$GITHUB_ENV"
+      - name: An agent in a container joins the panel
+        run: |
+          code=$(curl -sk -b jar -H "X-Kariz-CSRF: $csrf" -H 'Content-Type: application/json' \
+            -d '{"name":"ci-agent","host":"127.0.0.1"}' "${base}api/servers/join-code" |
+            sed -n 's/.*"code":"\([^"]*\)".*/\1/p')
+          test -n "$code"
+          docker run -d --name agent --network host kariz:ci agent --join "$code"
+          id=""
+          for _ in $(seq 1 30); do
+            curl -sk -b jar "${base}api/servers" > servers.json
+            id=$(jq -r '.servers[] | select(.name == "ci-agent" and .online) | .id' servers.json | head -n 1)
+            [ -n "$id" ] && break
+            sleep 1
+          done
+          cat servers.json
+          test -n "$id"
+          echo "agent_id=$id" >> "$GITHUB_ENV"
+          # Tunnels run as child processes here too.
+          docker exec agent grep -q '^services = "process"' /etc/kariz-panel/agent.toml
+      - name: A tunnel between the panel's server and the agent, with traffic through it
+        run: |
+          # The target: a small HTTP server on the runner that the exit reaches.
+          python3 -c '
+          import http.server, socketserver
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  body = b"kariz-through-tunnel\n"
+                  self.send_response(200)
+                  self.send_header("Content-Length", str(len(body)))
+                  self.end_headers()
+                  self.wfile.write(body)
+              def log_message(self, *a): pass
+          socketserver.TCPServer.allow_reuse_address = True
+          socketserver.TCPServer(("127.0.0.1", 18081), H).serve_forever()
+          ' >/dev/null 2>&1 &
+          payload=$(jq -n --arg id "$agent_id" '{
+            name: "ci-tunnel", entry: "local", exit: $id,
+            mode: "reverse", transport: "tcpmux",
+            listen: "0.0.0.0:3080", dial: "127.0.0.1:3080",
+            forwards: [{listen: "127.0.0.1:18080", target: "127.0.0.1:18081", protocol: "tcp"}]
+          }')
+          op=$(curl -sk -b jar -H "X-Kariz-CSRF: $csrf" -H 'Content-Type: application/json' \
+            -d "$payload" "${base}api/tunnels")
+          echo "$op"
+          opid=$(printf '%s' "$op" | jq -r '.op')
+          test -n "$opid" -a "$opid" != null
+          state=running
+          for _ in $(seq 1 60); do
+            curl -sk -b jar "${base}api/op?id=$opid" > op.json
+            state=$(jq -r '.state' op.json)
+            [ "$state" != running ] && break
+            sleep 1
+          done
+          cat op.json
+          echo "--- the tunnel's files (without the token) ---"
+          docker exec panel grep -E '^(role|mode|listen|remote|transport|target) ' /etc/kariz/ci-tunnel.toml
+          docker exec agent grep -E '^(role|mode|listen|remote|transport|target) ' /etc/kariz/ci-tunnel.toml
+          echo "--- listeners and processes in the panel's container ---"
+          docker exec panel ss -ltnp
+          docker exec panel ps
+          test "$state" = done
+          code=000
+          for _ in $(seq 1 30); do
+            code=$(curl -s -o tunnel.html -w '%{http_code}' --max-time 5 http://127.0.0.1:18080/ || true)
+            [ "$code" = 200 ] && break
+            sleep 1
+          done
+          echo "through the tunnel (HTTP $code):"
+          cat tunnel.html || true
+          test "$code" = 200
+          grep -q 'kariz-through-tunnel' tunnel.html
+      - name: The agent keeps its identity when its container restarts
+        run: |
+          docker restart agent
+          for _ in $(seq 1 30); do
+            curl -sk -b jar "${base}api/servers" > servers.json
+            jq -e '.servers[] | select(.name == "ci-agent" and .online)' servers.json >/dev/null && break
+            sleep 1
+          done
+          jq -e '.servers[] | select(.name == "ci-agent" and .online)' servers.json >/dev/null
+          docker logs agent 2>&1 | tail -n 20
+          docker exec agent grep -q "^id = \"$agent_id\"" /etc/kariz-panel/agent.toml
+      - if: failure()
+        run: |
+          docker logs panel 2>&1 || true
+          docker logs agent 2>&1 || true
+
   # Private networks (phase 13): two network namespaces play two servers, and the agent's
   # GRE code (`kariz-panel net`) links them: the private addresses answer, two links between
   # the same pair work at once, a filtered GRE path fails the test, `net down` removes it.
