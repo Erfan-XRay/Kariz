@@ -60,6 +60,10 @@ pub fn render(spec: &Spec, token: &str, cert_files: Option<(&Path, &Path)>) -> R
         quic.insert("obfs".into(), Value::Boolean(true));
         tunnel.insert("quic".into(), Value::Table(quic));
     }
+    if spec.transport == "auto" && !spec.auto_transports.is_empty() {
+        let list = spec.auto_transports.iter().map(|k| text(k)).collect();
+        tunnel.insert("auto_transports".into(), Value::Array(list));
+    }
     // Paqet runs its own encrypted KCP wire; `[tunnel.kcp]` is its tuning only for paqet
     // (an older core refuses the table on every other transport).
     if spec.transport == "paqet" {
@@ -328,6 +332,7 @@ fn plain_text(spec: &Spec) -> Result<()> {
         .into_iter()
         .chain(optional.into_iter().flatten())
         .chain(&spec.fallback_remotes)
+        .chain(&spec.auto_transports)
         .chain(
             spec.forwards
                 .iter()
@@ -353,14 +358,26 @@ pub fn wanted_ports(spec: &Spec) -> Vec<(&'static str, u16)> {
         // excluded by `check` below, from the spec it is replacing.
         let udp = matches!(spec.transport.as_str(), "quic" | "kcp");
         if let Some(p) = spec.listen.as_deref().and_then(port) {
-            out.push((if udp { "udp" } else { "tcp" }, p));
-            // Auto listens for all of its transports: UDP on the port too, and a
-            // WebSocket on the next one.
             if spec.transport == "auto" {
-                out.push(("udp", p));
-                if let Some(next) = p.checked_add(1) {
-                    out.push(("tcp", next));
+                // Auto listens for all of its transports, two of them on the next port.
+                let uses = |kind: &str| {
+                    let own = &spec.auto_transports;
+                    own.iter().any(|k| k == kind) || (own.is_empty() && kind != "quic")
+                };
+                let next = p.checked_add(1);
+                let ports = [
+                    ("tcpmux", "tcp", Some(p)),
+                    ("kcp", "udp", Some(p)),
+                    ("ws", "tcp", next),
+                    ("quic", "udp", next),
+                ];
+                for (kind, proto, at) in ports {
+                    if let Some(at) = at.filter(|_| uses(kind)) {
+                        out.push((proto, at));
+                    }
                 }
+            } else {
+                out.push((if udp { "udp" } else { "tcp" }, p));
             }
         }
     }
@@ -495,6 +512,12 @@ fn kcp_spec_from_toml(value: Option<&toml::Value>) -> Option<KcpSpec> {
     (!kcp.is_empty()).then_some(kcp)
 }
 
+/// The transports chosen for an `auto` tunnel, in their order; empty: the core's own.
+pub fn chosen_transports(config: &Config) -> Vec<String> {
+    let chosen = config.tunnel.auto_transports.iter().flatten();
+    chosen.map(|k| k.name().to_owned()).collect()
+}
+
 /// The spec of an existing tunnel, without its token.
 pub fn get(dir: &Path, name: &str) -> Result<Spec> {
     let path = config_path(dir, name)?;
@@ -530,6 +553,7 @@ pub fn get(dir: &Path, name: &str) -> Result<Spec> {
         encryption: (c.tunnel.encryption != kariz::config::Encryption::Auto)
             .then(|| c.tunnel.encryption.name().to_owned()),
         quic_obfs: c.tunnel.quic.as_ref().is_some_and(|q| q.obfs),
+        auto_transports: chosen_transports(&c),
         max_conns_per_ip: c.tuning.max_conns_per_ip.filter(|v| *v > 0),
         udp_max_flows: c.tuning.udp_max_flows.and_then(|v| u32::try_from(v).ok()),
         // The panel writes the same one on every TCP rule.
@@ -1837,14 +1861,29 @@ mod tests {
     }
 
     #[test]
-    fn an_auto_tunnel_wants_its_three_ports() {
+    fn an_auto_tunnel_wants_the_ports_of_its_transports() {
+        let d = Dir::new();
         let mut s = spec("a");
         s.transport = "auto".into();
-        let own: Vec<_> = wanted_ports(&s)
-            .into_iter()
-            .filter(|(_, p)| *p < 8000)
-            .collect();
-        assert_eq!(own, vec![("tcp", 3080), ("udp", 3080), ("tcp", 3081)]);
+        let own = |s: &Spec| -> Vec<_> {
+            let ports = wanted_ports(s).into_iter();
+            ports.filter(|(_, p)| *p < 8000).collect()
+        };
+        assert_eq!(own(&s), vec![("tcp", 3080), ("udp", 3080), ("tcp", 3081)]);
+        // Nothing is written of the default: an older core would not read it.
+        put(&d.0, &s).unwrap();
+        let read = get(&d.0, "a").unwrap();
+        assert!(read.auto_transports.is_empty());
+        let json = serde_json::to_string(&read).unwrap();
+        assert!(!json.contains("auto_transports"), "{json}");
+        // Chosen ones, in their order.
+        s.auto_transports = vec!["quic".into(), "tcpmux".into()];
+        assert_eq!(own(&s), vec![("tcp", 3080), ("udp", 3081)]);
+        put(&d.0, &s).unwrap();
+        assert_eq!(get(&d.0, "a").unwrap().auto_transports, s.auto_transports);
+        s.auto_transports = vec!["paqet".into()];
+        assert!(put(&d.0, &s).is_err());
+        s.auto_transports.clear();
         let (text, _) = build(&Dir::new().0, &s, true).unwrap();
         assert!(text.contains("transport = \"auto\""));
     }
@@ -1876,7 +1915,7 @@ mod tests {
         let got = get(&d.0, "smart").unwrap();
         assert_eq!(got.fallback_remotes, s.fallback_remotes);
         // The core's own rules apply before anything is written.
-        s.transport = "quic".into();
+        s.transport = "tcp".into();
         assert!(put(&d.0, &s).is_err());
         assert_eq!(get(&d.0, "smart").unwrap().transport, "kcp");
     }

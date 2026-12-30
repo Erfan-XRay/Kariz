@@ -55,6 +55,10 @@ pub struct PairRequest {
     /// on both sides. Ignored for other transports.
     #[serde(default)]
     pub quic_obfs: bool,
+    /// auto: the transports it uses, in the order they are tried, the same on both sides.
+    /// Left out: tcpmux, kcp and ws. Ignored for other transports.
+    #[serde(default)]
+    pub auto_transports: Vec<String>,
     /// The entry side's `tuning.max_conns_per_ip`; left out or 0: no limit.
     #[serde(default)]
     pub max_conns_per_ip: Option<u32>,
@@ -153,6 +157,7 @@ impl PairRequest {
             kcp: kcp.clone(),
             encryption: self.chosen_encryption().map(str::to_owned),
             quic_obfs: self.sealed(),
+            auto_transports: self.smart_transports().to_vec(),
             max_conns_per_ip: (role == "entry").then(|| self.per_ip_limit()).flatten(),
             udp_max_flows: (role == "entry").then(|| self.udp_flows()).flatten(),
             sockopt: self.sockopt(role).cloned(),
@@ -257,11 +262,19 @@ impl PairRequest {
         }
     }
 
-    /// The other addresses the tunnel may use (none for `quic` and without mux: they have
-    /// one address).
+    /// The transports chosen for an `auto` tunnel; none: the core's own.
+    fn smart_transports(&self) -> &[String] {
+        if self.transport == "auto" {
+            &self.auto_transports
+        } else {
+            &[]
+        }
+    }
+
+    /// The other addresses the tunnel may use (none without mux: it has one address).
     fn paths(&self) -> &[String] {
         let mux = self.mux.as_ref().and_then(|m| m.enabled) != Some(false);
-        if mux && !matches!(self.transport.as_str(), "tcp" | "quic") {
+        if mux && self.transport != "tcp" {
             &self.fallbacks
         } else {
             &[]
@@ -341,6 +354,7 @@ impl PairRequest {
             || self.proxy_version().is_some()
             || self.udp_flows().is_some()
             || self.own_cert()
+            || !self.smart_transports().is_empty()
             || self.sockopt("entry").is_some()
             || self.sockopt("exit").is_some()
             || !self.paths().is_empty();
@@ -405,6 +419,10 @@ impl PairRequest {
         {
             bail!("old_agent_cert:{id}:{version}");
         }
+        // Both sides read the list of an auto tunnel's transports.
+        if !self.smart_transports().is_empty() && !release_at_least(version, SMART_SINCE) {
+            bail!("old_agent_smart:{id}:{version}");
+        }
         // Only the dialing side knows of the other addresses.
         if id == self.acceptor_first()[1] && !self.paths().is_empty() {
             if self.transport == "auto" {
@@ -458,6 +476,12 @@ impl PairRequest {
         if self.udp_flows().is_some_and(|v| v > 65536) {
             bail!("bad_udp_flows");
         }
+        let kinds = self.smart_transports();
+        let known = |k: &String| kariz::config::AUTO_CHOICES.iter().any(|c| c.name() == k);
+        let twice = (1..kinds.len()).any(|i| kinds[..i].contains(&kinds[i]));
+        if twice || !kinds.iter().all(known) {
+            bail!("bad_smart");
+        }
         for role in ["entry", "exit"] {
             if self.sockopt(role).is_some_and(|s| s.validate().is_err()) {
                 bail!("bad_sockopt");
@@ -494,8 +518,11 @@ impl PairRequest {
 /// The first release whose `auto` takes more than one address to dial.
 const PATHS_SINCE: &str = "3.0.0-beta.1";
 
-/// The first release where the other transports with mux (all but `quic`) take them too.
+/// The first release where the other transports with mux take them too.
 const ANY_PATHS_SINCE: &str = "3.1.0-beta.1";
+
+/// The first release where the transports of an `auto` tunnel can be chosen (and be QUIC).
+const SMART_SINCE: &str = "3.1.0-beta.1";
 
 /// The first release whose agent writes `[tunnel.sockopt]`.
 const SOCKOPT_SINCE: &str = "3.1.0-beta.1";
@@ -1779,6 +1806,7 @@ mod tests {
                     listen: None,
                     remote: None,
                     fallback_remotes: Vec::new(),
+                    auto_transports: Vec::new(),
                     forwards: Vec::new(),
                     active: Some(true),
                     status: None,
@@ -1806,6 +1834,7 @@ mod tests {
             tls_host: None,
             encryption: None,
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
             entry_sockopt: None,
@@ -1865,6 +1894,7 @@ mod tests {
             tls_host: None,
             encryption: enc.map(str::to_owned),
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
             entry_sockopt: None,
@@ -1928,6 +1958,7 @@ mod tests {
             mux: None,
             encryption: None,
             quic_obfs: obfs,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
             entry_sockopt: None,
@@ -1976,6 +2007,7 @@ mod tests {
             }),
             encryption: None,
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: limit,
             udp_max_flows: None,
             entry_sockopt: None,
@@ -2034,7 +2066,7 @@ mod tests {
             "old_agent_paths:b:2.9.1"
         );
         // The other transports with mux take them from 3.1.
-        for transport in ["tcpmux", "ws", "wss", "kcp", "paqet"] {
+        for transport in ["tcpmux", "ws", "wss", "quic", "kcp", "paqet"] {
             let r = req(transport, "0.0.0.0:3080", &v4);
             r.validate().unwrap();
             assert_eq!(r.specs(None, None).1.fallback_remotes, v4, "{transport}");
@@ -2045,17 +2077,13 @@ mod tests {
                 "old_agent_backup:b:3.0.2"
             );
         }
-        // QUIC, and a tunnel without mux, have one address and need nothing new.
+        // A tunnel without mux has one address and needs nothing new.
         let mut no_mux = req("kcp", "0.0.0.0:3080", &v4);
         no_mux.mux = Some(crate::wire::MuxSpec {
             enabled: Some(false),
             ..Default::default()
         });
-        for r in [
-            req("quic", "0.0.0.0:3080", &v4),
-            req("tcp", "0.0.0.0:3080", &v4),
-            no_mux,
-        ] {
+        for r in [req("tcp", "0.0.0.0:3080", &v4), no_mux] {
             assert!(r.specs(None, None).1.fallback_remotes.is_empty());
             assert!(r.require_version("b", "3.0.2").is_ok());
         }
@@ -2131,6 +2159,7 @@ mod tests {
             mux: None,
             encryption: None,
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: flows,
             entry_sockopt: None,
@@ -2216,6 +2245,7 @@ mod tests {
             mux: None,
             encryption: None,
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
             entry_sockopt: None,
@@ -2279,6 +2309,7 @@ mod tests {
             tls_sni: None,
             mux,
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
             entry_sockopt: None,
@@ -2293,6 +2324,29 @@ mod tests {
             network: None,
         };
         assert!(req("auto", None).needs_new_servers());
+        // The transports of an auto tunnel: both sides get them, and both must know them.
+        let mut smart = req("auto", None);
+        smart.auto_transports = vec!["tcpmux".into(), "quic".into()];
+        let (entry, exit) = smart.specs(None, None);
+        assert_eq!(entry.auto_transports, smart.auto_transports);
+        assert_eq!(exit.auto_transports, smart.auto_transports);
+        assert!(smart.validate().is_ok());
+        for id in ["a", "b"] {
+            assert!(smart.require_version(id, "3.1.0-beta.1").is_ok());
+            assert_eq!(
+                smart.require_version(id, "3.0.2").unwrap_err().to_string(),
+                format!("old_agent_smart:{id}:3.0.2")
+            );
+        }
+        for bad in ["paqet", "tcpmux", "x"] {
+            let mut r = smart.clone();
+            r.auto_transports.push(bad.into());
+            assert_eq!(r.validate().unwrap_err().to_string(), "bad_smart", "{bad}");
+        }
+        // Another transport has none, and any version will do.
+        smart.transport = "kcp".into();
+        assert!(smart.specs(None, None).0.auto_transports.is_empty());
+        assert!(smart.require_version("a", "3.0.2").is_ok());
         let tuned = crate::wire::MuxSpec {
             connections: Some(4),
             ..Default::default()
@@ -2324,6 +2378,7 @@ mod tests {
             mux: None,
             encryption: None,
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
             entry_sockopt: None,

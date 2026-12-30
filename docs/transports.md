@@ -163,6 +163,17 @@ through, or where a way that worked stops working. The listening side opens all 
 | `tcpmux` | TCP, the tunnel's port |
 | `kcp` | UDP, the same port number |
 | `ws` | TCP, the next port (the WebSocket path is made from the token) |
+| `quic` | UDP, the next port, always [sealed](#quic); from 3.1, when it is chosen |
+
+`quic` is on for a new *smart* tunnel in the panel when both servers run 3.1.0-beta.1 or newer (*QUIC
+as well*, under *More options*). A tunnel made before keeps the first three until you turn it on. In a
+config file the list is `auto_transports`, the same on both sides; without it, the first three:
+
+```toml
+[tunnel]
+transport = "auto"
+auto_transports = ["tcpmux", "kcp", "ws", "quic"]
+```
 
 The dialing side tries them in this order and uses the first that gets through. When a way does
 not answer within two seconds the next one is tried beside it, so a silent network costs seconds.
@@ -170,8 +181,8 @@ It always multiplexes and pings every 2 seconds (`tunnel.mux.ping_interval_secs`
 a link that goes quiet is dropped after about 4 seconds and made again over whichever way gets
 through.
 
-It needs the three ports open on the listening side; if the UDP or `ws` port cannot be bound,
-that transport is left out (and logged), and `tcpmux` must bind. `[tunnel.kcp]` applies to its
+It needs these ports open on the listening side; one that is closed only takes that way out. If a
+port other than `tcpmux`'s cannot be bound, that transport is left out (and logged); `tcpmux` must bind. `[tunnel.kcp]` applies to its
 KCP part; `[tunnel.ws]` and `[tunnel.tls]` are not used.
 
 ## More than one address
@@ -191,9 +202,9 @@ fallback_remotes = ["203.0.113.5:3080", "10.77.0.2:3080"]
 | Transport | More than one address |
 |---|---|
 | `auto` (*smart*) | yes, from 3.0 |
-| `tcpmux`, `ws`, `wss`, `kcp` | yes, from 3.1, with mux on |
+| `tcpmux`, `ws`, `wss`, `kcp`, `quic` | yes, from 3.1, with mux on |
 | `paqet` | from 3.1, with mux on: public IPv4 addresses only |
-| `quic`, and `tcp` (no mux) | no, one address |
+| `tcp` (no mux) | no, one address |
 
 The version is that of the dialing side; the other one needs nothing new. An `auto` tunnel tries
 every transport on the first address, then on the second, and so on. The listening side must listen

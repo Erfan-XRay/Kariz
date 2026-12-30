@@ -20,7 +20,7 @@ use std::time::Duration;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
-pub use crate::auto::MAX_FALLBACKS;
+pub use crate::auto::{CHOICES as AUTO_CHOICES, MAX_FALLBACKS};
 use crate::proto::Duplicate;
 pub use crate::proxy_header::ProxyVersion;
 
@@ -79,7 +79,7 @@ pub enum TransportKind {
     /// with a Paqet-specific key from the token. Not wire-compatible with upstream
     /// `hanselime/paqet`.
     Paqet,
-    /// All of tcpmux, kcp and ws at once, and the dialing side moves to the one that gets
+    /// Several transports at once (tcpmux, kcp and ws, and quic when it is chosen), and the dialing side moves to the one that gets
     /// through when a link stalls (see `auto.rs`). Always multiplexed.
     Auto,
 }
@@ -189,7 +189,11 @@ pub struct TunnelConfig {
     pub listen: Option<String>,
     /// Address of the other side (exit in reverse mode, entry in direct mode).
     pub remote: Option<String>,
-    /// Dialing side of a multiplexed tunnel (not `quic`): other addresses of the other side
+    /// Only for `auto`: the transports it uses, in the order the dialing side tries them (of
+    /// tcpmux, kcp, ws and quic). Default: tcpmux, kcp, ws. The accepting side has to listen
+    /// for the ones the dialing side is to use.
+    pub auto_transports: Option<Vec<TransportKind>>,
+    /// Dialing side of a multiplexed tunnel: other addresses of the other side
     /// (its IPv6 or IPv4 one, a private network's), tried in this order when `remote` does
     /// not get through.
     #[serde(default)]
@@ -1206,6 +1210,7 @@ impl Config {
             );
         }
 
+        self.validate_auto_transports()?;
         self.validate_fallbacks()?;
 
         match self.role {
@@ -1293,6 +1298,42 @@ impl Config {
         self.validate_sockopt()
     }
 
+    /// The transports of an `auto` tunnel, in the order they are tried.
+    pub fn auto_transports(&self) -> &[TransportKind] {
+        self.tunnel
+            .auto_transports
+            .as_deref()
+            .unwrap_or(&crate::auto::KINDS)
+    }
+
+    fn validate_auto_transports(&self) -> Result<()> {
+        let Some(kinds) = &self.tunnel.auto_transports else {
+            return Ok(());
+        };
+        if self.tunnel.transport != TransportKind::Auto {
+            bail!("tunnel.auto_transports is only used with transport = \"auto\"");
+        }
+        if kinds.is_empty() {
+            bail!("tunnel.auto_transports needs at least one transport");
+        }
+        for (i, kind) in kinds.iter().enumerate() {
+            let name = kind.name();
+            if !crate::auto::CHOICES.contains(kind) {
+                bail!("tunnel.auto_transports: \"{name}\" is not one of tcpmux, kcp, ws, quic");
+            }
+            if kinds[..i].contains(kind) {
+                bail!("tunnel.auto_transports: \"{name}\" is there twice");
+            }
+            if *kind == TransportKind::Quic && !cfg!(feature = "quic") {
+                bail!(
+                    "tunnel.auto_transports: \"quic\" is not in this build (built without the \
+                     `quic` cargo feature)"
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn validate_fallbacks(&self) -> Result<()> {
         let others = &self.tunnel.fallback_remotes;
         if others.is_empty() {
@@ -1300,9 +1341,6 @@ impl Config {
         }
         if self.is_acceptor() {
             bail!("tunnel.fallback_remotes is only used by the dialing side");
-        }
-        if self.tunnel.transport == TransportKind::Quic {
-            bail!("tunnel.fallback_remotes cannot be used with transport = \"quic\" yet");
         }
         if !self.mux().enabled {
             bail!(
@@ -1877,7 +1915,14 @@ mod tests {
             ["203.0.113.5:3080", "[2001:db8::5]:3080", "10.77.0.2:3080"]
         );
         let err = |t: &str, r: &str, o: &str| with(t, r, o).unwrap_err().to_string();
-        for t in ["tcpmux", "ws", "wss", "kcp"] {
+        for t in [
+            "tcpmux",
+            "ws",
+            "wss",
+            "kcp",
+            #[cfg(feature = "quic")]
+            "quic",
+        ] {
             let c = with(t, "exit", r#""10.0.0.1:65535""#).unwrap();
             assert_eq!(c.remotes().count(), 2, "{t}");
             // It pings fast, to notice in seconds that it has to move.
@@ -1885,7 +1930,6 @@ mod tests {
             assert_eq!(c.mux().ping_interval, fast, "{t}");
         }
         assert!(err("tcp", "exit", r#""10.0.0.1:1""#).contains("needs mux"));
-        assert!(err("quic", "exit", r#""10.0.0.1:1""#).contains("\"quic\""));
         // (Paqet is for Linux only.)
         #[cfg(target_os = "linux")]
         {
@@ -2049,6 +2093,36 @@ mtu = 1200"
 path = \"/x\""
         ))
         .is_err());
+    }
+
+    #[test]
+    fn auto_transports_are_chosen_and_ordered() {
+        let with = |transport: &str, list: &str| {
+            let text = with_transport("entry", transport, "");
+            Config::parse(&text.replacen(
+                "[tunnel]\n",
+                &format!("[tunnel]\nauto_transports = [{list}]\n"),
+                1,
+            ))
+        };
+        let c = Config::parse(&with_transport("entry", "auto", "")).unwrap();
+        assert_eq!(c.auto_transports(), crate::auto::KINDS);
+        let c = with("auto", r#""ws", "tcpmux""#).unwrap();
+        assert_eq!(
+            c.auto_transports(),
+            [TransportKind::Ws, TransportKind::Tcpmux]
+        );
+        assert_eq!(
+            with("auto", r#""tcpmux", "quic""#).is_ok(),
+            cfg!(feature = "quic")
+        );
+        let err = |t: &str, list: &str| with(t, list).unwrap_err().to_string();
+        assert!(err("kcp", r#""kcp""#).contains("only used with"));
+        assert!(err("auto", "").contains("at least one"));
+        assert!(err("auto", r#""kcp", "kcp""#).contains("twice"));
+        for no in ["tcp", "wss", "paqet", "auto"] {
+            assert!(err("auto", &format!("\"{no}\"")).contains("not one of"));
+        }
     }
 
     #[test]

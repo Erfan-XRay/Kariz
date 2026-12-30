@@ -13,7 +13,7 @@ import { Card, Dialog, Icon } from "./ui";
 import { NAME, Picker, addressesOf, suggestName } from "./Wizard";
 
 /** The part of a tunnel its backup is made from. */
-export type BackupOf = Pick<PairRequest, "entry" | "exit" | "mode" | "transport" | "forwards" | "listen">;
+export type BackupOf = Pick<PairRequest, "entry" | "exit" | "mode" | "transport" | "auto_transports" | "forwards" | "listen">;
 
 /** Where a backup listens and what the other side dials: the first address and the first free port of the server that accepts it. */
 export function backupSpot(main: BackupOf, entry: string, servers: ServerInfo[]): { acceptor?: ServerInfo; host: string; port: string } {
@@ -46,7 +46,7 @@ export function BackupPorts({ main, acceptor, port, entry }: { main: BackupOf; a
   const { t } = useApp();
   const own =
     main.transport === "auto"
-      ? t("wz.autoPorts", { server: acceptor, tcp: port, udp: port, ws: String(+port + 1) })
+      ? t(main.auto_transports?.includes("quic") ? "wz.autoPortsQuic" : "wz.autoPorts", { server: acceptor, tcp: port, udp: port, ws: String(+port + 1) })
       : t(["quic", "kcp"].includes(main.transport) ? "wz.openUdp" : "wz.openTcp", { server: acceptor, port });
   return (
     <span className="help">
@@ -65,6 +65,7 @@ export function AddBackup({ tunnel, servers, onClose }: { tunnel: Tunnel; server
     exit: exit.id,
     mode: entrySide.tunnel.mode,
     transport: tunnel.transport,
+    auto_transports: entrySide.tunnel.auto_transports,
     forwards: entrySide.tunnel.forwards,
     listen: (entrySide.tunnel.listen ?? tunnel.exit!.tunnel.listen) || "",
   };

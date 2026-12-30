@@ -225,6 +225,7 @@ async fn links_are_made_on_both_servers_reused_undone_and_protected() {
         mux: None,
         encryption: None,
         quic_obfs: false,
+        auto_transports: Vec::new(),
         max_conns_per_ip: None,
         udp_max_flows: None,
         entry_sockopt: None,

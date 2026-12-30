@@ -309,6 +309,7 @@ fn derive(
         mux: of_entry.mux.clone(),
         encryption: of_entry.encryption.clone(),
         quic_obfs: of_entry.quic_obfs,
+        auto_transports: of_entry.auto_transports.clone(),
         max_conns_per_ip: users.max_conns_per_ip,
         udp_max_flows: users.udp_max_flows,
         // The interface and the mark are the main entry server's own.
@@ -570,8 +571,10 @@ mod tests {
     fn a_direct_backup_dials_the_same_exit_on_another_port() {
         let (mut entry, exit) = sides("direct", "auto", "[::]:3080", "10.77.0.2:3080");
         entry.fallback_remotes = vec!["9.9.9.9:3080".into(), "[2001:db8::9]:3080".into()];
+        entry.auto_transports = vec!["tcpmux".into(), "quic".into()];
         let (req, _) = derive(&body(3090), "fra", &entry, &exit, core);
         assert_eq!(req.listen, "[::]:3090");
+        assert_eq!(req.auto_transports, entry.auto_transports);
         // The private address leads there from the main server only.
         assert_eq!(req.dial, "9.9.9.9:3090");
         assert_eq!(req.fallbacks, ["[2001:db8::9]:3090"]);

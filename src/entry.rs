@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use bytes::Bytes;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, Mutex};
@@ -14,21 +14,17 @@ use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout, timeout_at, Instant};
 use tracing::{debug, info, warn};
 
-use crate::auto::{self, Dial};
+use crate::auto::{Dial, Door, Plan};
 use crate::channel::{self, Channel, Link};
-use crate::config::{Config, Forward, Mode, TransportKind, Tuning};
+use crate::config::{Config, Forward, Mode, Tuning};
 use crate::crypto::{Crypto, ReplayFilter};
 use crate::limit::PerIp;
-use crate::mux::{MuxSession, SessionConfig, Side};
+use crate::mux::Side;
 use crate::proto::{self, Open, STATUS_DIAL_FAILED, STATUS_OK};
 use crate::proxy_header::ProxyHeader;
 use crate::relay::{relay, relay_stream, Counters};
-#[cfg(feature = "quic")]
-use crate::session::quic::{accept_sessions, QuicSession};
-use crate::session::{is_full, maintain, ResetReason, Session, SessionPool, Via};
+use crate::session::{is_full, maintain, ResetReason, Session, SessionPool};
 use crate::stats::{ForwardStats, ProbeOutcome, Stats};
-#[cfg(feature = "quic")]
-use crate::transport::quic::{QuicDialer, QuicListener, QuicSettings};
 use crate::transport::{Dialer, Listener, Settings};
 use crate::udp;
 use crate::wire::{self, Leg};
@@ -73,155 +69,136 @@ pub async fn run(config: Config) -> Result<()> {
     let mux = config.mux();
     let transport = Settings::new(&config.tunnel, config.kcp());
     let crypto = Crypto::new(&config.tunnel.token, config.tunnel.encryption).with_mux(mux.enabled);
-    let sessions = SessionConfig::new(&mux);
     let stats = Stats::new(&config);
     let mut tasks = JoinSet::new();
 
-    let source = if transport.kind == TransportKind::Quic {
-        Source::Mux(quic_pool(&config, &crypto, &sessions, &stats, &mut tasks).await?)
-    } else {
-        match config.mode {
-            Mode::Direct if mux.enabled => {
-                let remote = config.tunnel.remote.as_deref().expect("validated");
-                info!(
-                    remote,
-                    connections = mux.connections,
-                    "entry: direct mode with mux, keeping sessions to the exit side"
-                );
-                let remotes: Vec<&str> = config.remotes().collect();
-                let dialer = Dial::new(&transport, &config.tunnel.token, &remotes, &tuning)?;
-                let dialer = Arc::new(dialer);
-                let pool = Arc::new(SessionPool::default());
-                let (p, s, link) = (pool.clone(), sessions.clone(), stats.peer.clone());
-                let come_back = dialer.come_back(crypto.clone(), move |over, via| {
-                    let session = MuxSession::over(over, Side::Client, s.clone());
-                    session.set_via(via);
-                    let session = Arc::new(Session::Kmux(session));
-                    link.session_up(&session);
-                    p.add(session.clone());
-                    session
+    let source = match config.mode {
+        Mode::Direct if mux.enabled => {
+            let remotes: Vec<&str> = config.remotes().collect();
+            info!(
+                remote = remotes[0],
+                connections = mux.connections,
+                "entry: direct mode with mux, keeping sessions to the exit side"
+            );
+            let plan = Arc::new(Plan::new(&config, &crypto, Side::Client)?);
+            let dialer = Arc::new(Dial::new(plan, &remotes)?);
+            let pool = Arc::new(SessionPool::default());
+            let (p, link) = (pool.clone(), stats.peer.clone());
+            let come_back = dialer.come_back(move |session| {
+                let session = Arc::new(session);
+                link.session_up(&session);
+                p.add(session.clone());
+                session
+            });
+            if let Some(come_back) = come_back {
+                tasks.spawn(async move {
+                    come_back.await;
+                    Ok(())
                 });
-                if let Some(come_back) = come_back {
-                    tasks.spawn(async move {
-                        come_back.await;
-                        Ok(())
-                    });
+            }
+            for _ in 0..mux.connections {
+                let (dialer, pool) = (dialer.clone(), pool.clone());
+                let (moves, watcher) = (dialer.moves(), dialer.clone());
+                let wait = tuning.dial_timeout + tuning.handshake_timeout;
+                let connect = move || {
+                    let dialer = dialer.clone();
+                    async move { dialer.connect(wait).await }
+                };
+                let (lifetime, link) = (mux.max_lifetime, stats.peer.clone());
+                tasks.spawn(async move {
+                    maintain("the exit side", link, connect, lifetime, moves, move |s| {
+                        watcher.watch(&s);
+                        pool.add(s)
+                    })
+                    .await;
+                    Ok(())
+                });
+            }
+            Source::Mux(pool)
+        }
+        Mode::Direct => {
+            let remote = config.tunnel.remote.as_deref().expect("validated");
+            info!(
+                remote,
+                "entry: direct mode, dialing the exit side per connection"
+            );
+            // Nothing keeps a connection open here, so without this the tunnel would
+            // not say whether the exit side is reachable until someone used it (and a
+            // panel creating the tunnel would wait for a "connected" that never comes).
+            let probe = Dialer::new(&transport, remote, &tuning)?;
+            let (crypto, link) = (crypto.clone(), stats.peer.clone());
+            let wait = tuning.dial_timeout + tuning.handshake_timeout;
+            tasks.spawn(async move {
+                loop {
+                    match timeout(wait, channel::connect(&probe, &crypto, &[])).await {
+                        Ok(Ok(_)) => link.link_up(),
+                        Ok(Err(e)) => link.failed(&e),
+                        Err(_) => link.failed(&"handshake timed out"),
+                    }
+                    sleep(PROBE_EVERY).await;
                 }
-                for _ in 0..mux.connections {
-                    let (dialer, crypto, pool) = (dialer.clone(), crypto.clone(), pool.clone());
-                    let (moves, watcher) = (dialer.moves(), dialer.clone());
-                    let wait = tuning.dial_timeout + tuning.handshake_timeout;
-                    let sessions = sessions.clone();
-                    let connect = move || {
-                        let (dialer, crypto, sessions) =
-                            (dialer.clone(), crypto.clone(), sessions.clone());
-                        async move {
-                            let (link, via) = dialer.connect(&crypto, wait).await?;
-                            let session = MuxSession::over(link, Side::Client, sessions);
-                            if let Some(via) = via {
-                                session.set_via(via);
-                            }
-                            Ok(Session::Kmux(session))
+            });
+            Source::Direct(Dialer::new(&transport, remote, &tuning)?)
+        }
+        Mode::Reverse => {
+            let addr = config.tunnel.listen.as_deref().expect("validated");
+            let plan = Arc::new(Plan::new(&config, &crypto, Side::Client)?);
+            let doors = plan.listen(addr).await?;
+            info!(
+                addr = %doors[0].1.local_addr()?,
+                mux = mux.enabled,
+                "entry: reverse mode, waiting for the exit side"
+            );
+            let hs = tuning.handshake_timeout;
+            if mux.enabled {
+                let pool = Arc::new(SessionPool::default());
+                let (p, link_stats) = (pool.clone(), stats.peer.clone());
+                let on_session = Arc::new(move |session: Session, peer: SocketAddr| {
+                    let session = Arc::new(session);
+                    link_stats.session_up(&session);
+                    info!(%peer, "{} session from the exit side established", session.kind());
+                    p.add(session);
+                });
+                for (via, door) in doors {
+                    let (plan, on_session) = (plan.clone(), on_session.clone());
+                    match door {
+                        Door::Stream(listener) => {
+                            let on_link =
+                                move |link, peer| on_session(plan.accepted(link, via), peer);
+                            let (crypto, stats) = (crypto.clone(), stats.clone());
+                            tasks.spawn(accept_reverse(listener, crypto, hs, stats, on_link));
                         }
-                    };
-                    let (lifetime, link) = (mux.max_lifetime, stats.peer.clone());
-                    tasks.spawn(async move {
-                        maintain("the exit side", link, connect, lifetime, moves, move |s| {
-                            watcher.watch(&s);
-                            pool.add(s)
-                        })
-                        .await;
-                        Ok(())
-                    });
+                        #[cfg(feature = "quic")]
+                        Door::Quic(door) => {
+                            let link = stats.peer.clone();
+                            tasks.spawn(async move {
+                                plan.accept_quic(door, via, link, move |s, peer| {
+                                    on_session(s, peer)
+                                })
+                                .await;
+                                Ok(())
+                            });
+                        }
+                    }
                 }
                 Source::Mux(pool)
-            }
-            Mode::Direct => {
-                let remote = config.tunnel.remote.as_deref().expect("validated");
-                info!(
-                    remote,
-                    "entry: direct mode, dialing the exit side per connection"
-                );
-                // Nothing keeps a connection open here, so without this the tunnel would
-                // not say whether the exit side is reachable until someone used it (and a
-                // panel creating the tunnel would wait for a "connected" that never comes).
-                let probe = Dialer::new(&transport, remote, &tuning)?;
-                let (crypto, link) = (crypto.clone(), stats.peer.clone());
-                let wait = tuning.dial_timeout + tuning.handshake_timeout;
-                tasks.spawn(async move {
-                    loop {
-                        match timeout(wait, channel::connect(&probe, &crypto, &[])).await {
-                            Ok(Ok(_)) => link.link_up(),
-                            Ok(Err(e)) => link.failed(&e),
-                            Err(_) => link.failed(&"handshake timed out"),
-                        }
-                        sleep(PROBE_EVERY).await;
-                    }
-                });
-                Source::Direct(Dialer::new(&transport, remote, &tuning)?)
-            }
-            Mode::Reverse => {
-                let addr = config.tunnel.listen.as_deref().expect("validated");
-                let listeners = if config.tunnel.transport == TransportKind::Auto {
-                    auto::bind_all(&transport, &config.tunnel.token, addr, &tuning).await?
-                } else {
-                    vec![(
-                        "",
-                        Listener::bind(&transport, addr, &tuning)
-                            .await
-                            .with_context(|| {
-                                format!("failed to listen for tunnel connections on {addr}")
-                            })?,
-                    )]
+            } else {
+                let listener = match doors.into_iter().next() {
+                    Some((_, Door::Stream(listener))) => listener,
+                    _ => bail!("this transport always uses mux"),
                 };
-                info!(
-                    addr = %listeners[0].1.local_addr()?,
-                    mux = mux.enabled,
-                    "entry: reverse mode, waiting for the exit side"
-                );
-                let hs = tuning.handshake_timeout;
-                if mux.enabled {
-                    let pool = Arc::new(SessionPool::default());
-                    let (p, link_stats) = (pool.clone(), stats.peer.clone());
-                    let on_link =
-                        Arc::new(move |link: Link, peer: SocketAddr, via: &'static str| {
-                            let session = MuxSession::over(link, Side::Client, sessions.clone());
-                            if !via.is_empty() {
-                                session.set_via(Via::accepted(via));
-                            }
-                            let session = Arc::new(Session::Kmux(session));
-                            link_stats.session_up(&session);
-                            p.add(session);
-                            info!(%peer, "mux session from the exit side established");
-                        });
-                    for (via, listener) in listeners {
-                        let on_link = on_link.clone();
-                        let accept = accept_reverse(
-                            listener,
-                            crypto.clone(),
-                            hs,
-                            stats.clone(),
-                            move |link, peer| on_link(link, peer, via),
-                        );
-                        tasks.spawn(accept);
+                let (tx, rx) = mpsc::channel(POOL_CAPACITY);
+                let link_stats = stats.peer.clone();
+                let on_link = move |link: Link, peer: SocketAddr| {
+                    link_stats.link_up();
+                    debug!(%peer, "tunnel connection added to pool");
+                    if tx.try_send(link).is_err() {
+                        warn!(%peer, "tunnel pool is full, dropping connection");
                     }
-                    Source::Mux(pool)
-                } else {
-                    let (_, listener) = listeners.into_iter().next().expect("a listener");
-                    let (tx, rx) = mpsc::channel(POOL_CAPACITY);
-                    let link_stats = stats.peer.clone();
-                    let on_link = move |link: Link, peer: SocketAddr| {
-                        link_stats.link_up();
-                        debug!(%peer, "tunnel connection added to pool");
-                        if tx.try_send(link).is_err() {
-                            warn!(%peer, "tunnel pool is full, dropping connection");
-                        }
-                    };
-                    let accept =
-                        accept_reverse(listener, crypto.clone(), hs, stats.clone(), on_link);
-                    tasks.spawn(accept);
-                    Source::Reverse(Mutex::new(rx))
-                }
+                };
+                let accept = accept_reverse(listener, crypto.clone(), hs, stats.clone(), on_link);
+                tasks.spawn(accept);
+                Source::Reverse(Mutex::new(rx))
             }
         }
     };
@@ -296,92 +273,6 @@ pub async fn run(config: Config) -> Result<()> {
         Some(Err(e)) => Err(e.into()),
         None => Ok(()),
     }
-}
-
-/// QUIC, either mode: the pool of QUIC sessions to the exit side. Direct mode keeps
-/// `mux.connections` of them up; reverse mode takes the ones the exit side opens.
-#[cfg(feature = "quic")]
-async fn quic_pool(
-    config: &Config,
-    crypto: &Crypto,
-    sessions: &SessionConfig,
-    stats: &Arc<Stats>,
-    tasks: &mut JoinSet<Result<()>>,
-) -> Result<Arc<SessionPool>> {
-    let (tuning, mux) = (config.tuning(), config.mux());
-    let quic_config = config.tunnel.quic.clone().unwrap_or_default();
-    let quic = QuicSettings::new(crypto.psk(), &quic_config, &mux, &tuning)?;
-    let pool = Arc::new(SessionPool::default());
-    let open_timeout = tuning.handshake_timeout;
-    match config.mode {
-        Mode::Direct => {
-            let remote = config.tunnel.remote.as_deref().expect("validated");
-            let dialer = Arc::new(QuicDialer::new(remote, quic_config.sni.as_deref(), &quic)?);
-            info!(
-                remote,
-                connections = mux.connections,
-                congestion = quic_config.congestion.name(),
-                "entry: direct mode over QUIC, keeping sessions to the exit side"
-            );
-            for _ in 0..mux.connections {
-                let (dialer, pool, sessions) = (dialer.clone(), pool.clone(), sessions.clone());
-                let connect = move || {
-                    let (dialer, sessions) = (dialer.clone(), sessions.clone());
-                    async move {
-                        let conn = dialer.connect().await?;
-                        Ok(Session::Quic(QuicSession::new(
-                            conn,
-                            &sessions,
-                            open_timeout,
-                        )))
-                    }
-                };
-                let (lifetime, link) = (mux.max_lifetime, stats.peer.clone());
-                tasks.spawn(async move {
-                    maintain("the exit side", link, connect, lifetime, None, move |s| {
-                        pool.add(s)
-                    })
-                    .await;
-                    Ok(())
-                });
-            }
-        }
-        Mode::Reverse => {
-            let addr = config.tunnel.listen.as_deref().expect("validated");
-            let listener = QuicListener::bind(addr, &quic)
-                .await
-                .with_context(|| format!("failed to listen for QUIC on {addr}"))?;
-            info!(
-                addr = %listener.local_addr()?,
-                "entry: reverse mode over QUIC, waiting for the exit side"
-            );
-            let (p, link) = (pool.clone(), stats.peer.clone());
-            let on_session = move |session: QuicSession, peer: SocketAddr| {
-                let session = Arc::new(Session::Quic(session));
-                link.session_up(&session);
-                p.add(session);
-                info!(%peer, "quic session from the exit side established");
-            };
-            let (sessions, link) = (sessions.clone(), stats.peer.clone());
-            tasks.spawn(async move {
-                accept_sessions(listener, sessions, open_timeout, link, on_session).await;
-                Ok(())
-            });
-        }
-    }
-    Ok(pool)
-}
-
-/// Config validation rejects `transport = "quic"` in a build without it.
-#[cfg(not(feature = "quic"))]
-async fn quic_pool(
-    _: &Config,
-    _: &Crypto,
-    _: &SessionConfig,
-    _: &Arc<Stats>,
-    _: &mut JoinSet<Result<()>>,
-) -> Result<Arc<SessionPool>> {
-    anyhow::bail!("this build has no QUIC support (the `quic` feature is off)")
 }
 
 /// Reverse mode: authenticates incoming tunnel connections and hands them to
@@ -730,6 +621,7 @@ async fn health(entry: Arc<Entry>, targets: Vec<String>) -> Result<()> {
 mod tests {
     use super::*;
     use crate::mux::tests::config as session_config;
+    use crate::mux::{MuxSession, SessionConfig};
     use crate::session::is_full;
 
     const TOKEN: &str = "0123456789abcdef0123";

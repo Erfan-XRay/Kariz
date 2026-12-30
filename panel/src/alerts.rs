@@ -811,6 +811,7 @@ mod tests {
                 listen: None,
                 remote: None,
                 fallback_remotes: Vec::new(),
+                auto_transports: Vec::new(),
                 forwards: Vec::new(),
                 active: Some(true),
                 status: up.map(status),
