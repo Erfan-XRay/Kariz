@@ -77,6 +77,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/bench/stop", post(bench_stop))
         .route("/api/bench/last", get(bench_last))
         .route("/api/tunnels/speedtest", post(tunnel_speedtest))
+        .route("/api/tunnels/reach", post(tunnel_reach))
         .route("/api/tunnels/cert", post(tunnel_cert))
         .route("/api/tunnels/speedtest/start", post(tunnel_speedtest_start))
         .route("/api/tunnels/speedtest/poll", post(tunnel_speedtest_poll))
@@ -1875,6 +1876,33 @@ async fn tunnel_cert(
             json!({ "ok": r.ok, "error": r.error, "cert": r.cert, "key": r.key }),
         ),
         Err(e) => internal(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct ReachBody {
+    name: String,
+    host: String,
+    port: u16,
+}
+
+/// Whether a tunnel's entry side reaches an address: the one a direct download comes from.
+async fn tunnel_reach(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<ReachBody>,
+) -> Response {
+    if let Err(r) = authenticate(&state, &headers, true) {
+        return r;
+    }
+    match pair::reach(&state.hub, &body.name, &body.host, body.port).await {
+        Ok(r) => reply(StatusCode::OK, json!(r)),
+        Err(e) => match format!("{e:#}").as_str() {
+            "no_such_tunnel" => error(StatusCode::NOT_FOUND, "no_such_tunnel"),
+            "bad_name" => error(StatusCode::BAD_REQUEST, "bad_name"),
+            "old_agent" => error(StatusCode::CONFLICT, "old_agent"),
+            _ => error(StatusCode::NOT_FOUND, "server_offline"),
+        },
     }
 }
 

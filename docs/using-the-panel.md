@@ -156,6 +156,9 @@ Open the tunnel, then:
 - **Start, stop, restart:** stopping also keeps it stopped at boot.
 - **Speed test:** finds the most download and upload the tunnel carries, with latency under load
   and UDP, in about 40 seconds.
+- **Direct download:** for XHTTP users, makes links that upload through the tunnel and download
+  straight from the exit server, so the entry server's traffic is spared
+  ([when it fits](direct-download.md)).
 - **New token:** replaces the secret on both sides.
 - **Auto restart:** restarts the tunnel by itself, every so many minutes, hours or days or every
   day at a time. The same on a server's card restarts all its running tunnels

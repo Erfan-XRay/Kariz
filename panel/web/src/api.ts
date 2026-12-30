@@ -537,6 +537,13 @@ export interface CheckReply {
   conflicts: PortOwner[];
 }
 
+/** Whether the entry side opened a TCP connection to an address; `error`: `timeout`, `refused`, `resolve` or the system's words. */
+export interface ReachReply {
+  ok: boolean;
+  ms: number | null;
+  error: string | null;
+}
+
 export interface Step {
   id: string;
   state: "run" | "ok" | "fail";
@@ -736,6 +743,8 @@ export const api = {
     call<object>("POST", "password", { current, new: next }),
   tunnelCert: (server: string, host: string, email?: string) =>
     call<{ ok: boolean; error: string | null; cert: string | null; key: string | null }>("POST", "tunnels/cert", { server, host, email }),
+  /** Asks a tunnel's entry side to open a TCP connection to `host:port` (3.1; `old_agent` from an older one). */
+  reach: (name: string, host: string, port: number) => call<ReachReply>("POST", "tunnels/reach", { name, host, port }),
   tunnelCheck: (body: PairRequest) => call<{ entry: CheckReply; exit: CheckReply }>("POST", "tunnels/check", body),
   createTunnel: (body: PairRequest) => call<{ op: string }>("POST", "tunnels", body),
   editTunnel: (body: PairRequest) => call<{ op: string }>("POST", "tunnels/edit", body),

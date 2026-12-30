@@ -388,9 +388,23 @@ const fake: typeof api = {
     w.setServers(w.servers.map((s) => (s.id === id ? { ...s, [v6 ? "addr6" : "addr"]: addr || null } : s)));
     return DONE;
   },
-  ports: async () => ({ ports: [{ proto: "tcp", addr: "0.0.0.0", port: 22, process: "sshd", pid: 812 }] }),
+  ports: async (server) => ({
+    ports: [
+      { proto: "tcp", addr: "0.0.0.0", port: 22, process: "sshd", pid: 812 },
+      // what the tunnels that end here lead to
+      ...w.tunnels
+        .filter((x) => x.req.exit === server)
+        .flatMap((x) => x.req.forwards)
+        .map((f) => ({ proto: "tcp", addr: "::", port: +portOf(f.target), process: "xray", pid: 903 })),
+    ],
+  }),
 
   // ---- tunnels
+  reach: async (name) => {
+    const x = find(name);
+    await sleep(700);
+    return { ok: true, ms: Math.round((x.rtt ?? 80) * 10) / 10, error: null };
+  },
   tunnelCheck: async (body) => {
     await sleep(500);
     return { entry: conflicts(body, "entry"), exit: conflicts(body, "exit") };

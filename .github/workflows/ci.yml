@@ -36,6 +36,9 @@ jobs:
           node-version: 24
       - run: node --test
         working-directory: donate
+      # The panel's link maker (panel/web/src/direct.ts), which needs none either.
+      - run: node --test
+        working-directory: panel/web
 
   # The core's tests and the panel's run side by side: each takes a few minutes.
   test-core:

@@ -12,7 +12,55 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 use kariz::config::{mode_name, role_name, Config, Role};
 
-use crate::wire::{CheckReply, ForwardInfo, KcpSpec, PortOwner, Spec, SpeedReply, TextReply};
+use crate::wire::{
+    CheckReply, ForwardInfo, KcpSpec, PortOwner, ReachReply, Spec, SpeedReply, TextReply,
+};
+
+/// How long [`reach`] waits for a connection.
+const REACH_WAIT: Duration = Duration::from_secs(5);
+
+/// Opens a TCP connection to `host:port` and closes it. Nothing is sent and nothing is read.
+pub async fn reach(host: &str, port: u16) -> ReachReply {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let no = |why: &str| ReachReply {
+        error: Some(why.to_owned()),
+        ..ReachReply::default()
+    };
+    if port == 0 || !crate::join::valid_host(host) {
+        return no("bad_address");
+    }
+    let dial = async {
+        let mut addrs = match tokio::net::lookup_host((host, port)).await {
+            Ok(found) => found.peekable(),
+            Err(_) => return no("resolve"),
+        };
+        if addrs.peek().is_none() {
+            return no("resolve");
+        }
+        let mut last = no("resolve");
+        for addr in addrs {
+            let start = std::time::Instant::now();
+            match tokio::net::TcpStream::connect(addr).await {
+                Ok(_) => {
+                    return ReachReply {
+                        ok: true,
+                        ms: Some((start.elapsed().as_secs_f64() * 10_000.0).round() / 10.0),
+                        error: None,
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+                    last = no("refused");
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::TimedOut => last = no("timeout"),
+                Err(e) => last = no(&e.to_string()),
+            }
+        }
+        last
+    };
+    tokio::time::timeout(REACH_WAIT, dial)
+        .await
+        .unwrap_or_else(|_| no("timeout"))
+}
 
 const PLACEHOLDER_TOKEN: &str = "0000000000000000000000000000000000000000000000000000";
 
@@ -1264,6 +1312,26 @@ async fn measure(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn reach_tells_an_open_port_from_a_closed_one() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let open = reach("127.0.0.1", port).await;
+        assert!(
+            open.ok && open.ms.is_some() && open.error.is_none(),
+            "{open:?}"
+        );
+        drop(listener);
+        let closed = reach("127.0.0.1", port).await;
+        assert!(!closed.ok && closed.error.is_some(), "{closed:?}");
+        for (host, port) in [("", 443), ("a b", 443), ("$(id)", 443), ("127.0.0.1", 0)] {
+            assert_eq!(
+                reach(host, port).await.error.as_deref(),
+                Some("bad_address")
+            );
+        }
+    }
 
     fn spec(name: &str) -> Spec {
         Spec {
