@@ -141,10 +141,12 @@ for (const transport of ["smart", "kcp", "quic"]) test(`a ${transport} tunnel ta
   await page.getByRole("button", { name: "Add a backup address" }).click();
   const port = String(await freePort());
   await page.locator("#wz-port").fill(port);
-  const rows = () => page.locator(".paths .arr-name > span:first-child").allInnerTexts();
+  // The addresses only: a smart tunnel's transports are a list of the same kind, under More options.
+  const list = page.locator(".paths", { has: page.locator("#wz-path") });
+  const rows = () => list.locator(".arr-name > span:first-child").allInnerTexts();
   // Whatever the panel guessed goes: the test puts its own in.
   for (let left = (await rows()).length; left > 0; left--) {
-    await page.locator('.paths [data-part="remove"]').first().click();
+    await list.locator('[data-part="remove"]').first().click();
     await expect.poll(async () => (await rows()).length).toBe(left - 1);
   }
   const add = async (addr: string) => {
