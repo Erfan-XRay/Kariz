@@ -182,6 +182,7 @@ export function specOf(x: Tunnel, role: "entry" | "exit"): Spec {
     quic_obfs: r.quic_obfs,
     max_conns_per_ip: r.max_conns_per_ip,
     udp_max_flows: r.udp_max_flows,
+    sockopt: role === "entry" ? r.entry_sockopt : r.exit_sockopt,
     proxy_protocol: r.proxy_protocol,
     forwards: r.forwards,
   };

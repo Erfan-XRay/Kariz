@@ -419,8 +419,9 @@
 .pchip.as-btn.on { background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .addr-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .mux-fields { display: grid; gap: var(--sp-4); }
-.mux-fields .grid-3 { gap: var(--sp-4); }
+.mux-fields .grid-2, .mux-fields .grid-3 { gap: var(--sp-4); align-items: start; }
 .mux-fields .btn { justify-self: start; }
+.sockopt-side { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); font-weight: 600; }
 
 .field > .seg { justify-self: start; max-width: 100%; }
 .choice.is-mono .seg button { font-family: var(--font-mono); }

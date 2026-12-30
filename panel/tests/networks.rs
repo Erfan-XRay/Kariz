@@ -227,6 +227,8 @@ async fn links_are_made_on_both_servers_reused_undone_and_protected() {
         quic_obfs: false,
         max_conns_per_ip: None,
         udp_max_flows: None,
+        entry_sockopt: None,
+        exit_sockopt: None,
         proxy_protocol: None,
         tls_cert: None,
         tls_key: None,

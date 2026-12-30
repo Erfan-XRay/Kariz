@@ -98,6 +98,49 @@ root certificates.
 | `fast2` | on | 20 ms | 2 | off |
 | `fast3` | on | 10 ms | 2 | off |
 
+## `[tunnel.sockopt]` (`tcp`, `tcpmux`, `ws`, `wss`, `auto`)
+
+Kernel options for this side's tunnel connections over TCP, Linux only. Everything is
+unset by default and keeps the system's value; most tunnels need none of it. The
+connections of users and to targets are not touched. `quic`, `kcp` and `paqet` do not use
+the kernel's TCP and refuse the table; `auto` uses it on its TCP ways, not over KCP.
+
+| Key | Values | Notes |
+|---|---|---|
+| `mss` | 536-8960 bytes | `TCP_MAXSEG`, the largest segment. For a path that loses larger packets: the tunnel connects, then stalls. Set on one side, it holds for both directions. |
+| `user_timeout_secs` | 5-3600 | `TCP_USER_TIMEOUT`: a connection whose data is not acknowledged for this long is closed. The kernel by itself retries for about 15 minutes. Most useful without mux, whose pings find a dead link anyway. |
+| `congestion` | `bbr`, `cubic`, ... | `TCP_CONGESTION`, for what this side sends. If the kernel does not have it, the tunnel runs with the system's and says so in the log. |
+| `interface` | a name such as `eth1` | `SO_BINDTODEVICE`: the tunnel's connections use only this interface, listening side too. |
+| `mark` | 1-4294967295 | `SO_MARK`, for `ip rule` and nftables. |
+| `custom` | a list, at most 16 | Any other option by its numbers (below). |
+
+```toml
+[tunnel.sockopt]
+mss = 1360
+user_timeout_secs = 20
+congestion = "bbr"
+interface = "eth1"
+mark = 100
+```
+
+Except for `congestion`, an option the kernel refuses stops the connection and is named in
+the log, so a wrong interface never sends the tunnel another way without a word. `kariz
+check` tries them all. In the panel they are under **TCP socket options** in the wizard and
+on a tunnel's edit page (3.1.0-beta.1 or newer on the server that has them).
+
+**`custom`** is a raw `setsockopt` call. A whole number is passed as a C `int`, text as its
+bytes; `level` is 6 (TCP) unless set. It is set before the socket connects or listens, and
+accepted connections take over what the kernel lets them. Kariz sets `TCP_NODELAY`,
+keep-alive, `dscp` and `notsent_lowat` after it: use their own keys for those. A wrong
+number can slow the tunnel down or stop it, so the panel shows only how many there are and
+keeps them.
+
+```toml
+[[tunnel.sockopt.custom]]
+opt = 10          # TCP_WINDOW_CLAMP
+value = 1048576
+```
+
 ## `[[forward]]` (entry only)
 
 One table per rule; as many as needed.

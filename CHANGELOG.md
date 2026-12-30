@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **TCP socket options for each tunnel** (`[tunnel.sockopt]`), for `tcp`, `tcpmux`, `ws`, `wss`
+  and the TCP ways of `smart`: the largest segment (MSS) for paths where a tunnel connects and
+  then stalls, how long a silent connection is waited for, the congestion control, the network
+  interface and a firewall mark. They are in the wizard and on the edit page under **More
+  options**, and each server is asked whether it can use them before anything is written. The
+  config file also takes any other option by its number. Nothing is set unless you set it.
+
 ## 3.0.2 - 2026-12-24
 
 A small release after 3.0.1 for the panel: how it opens, its Persian font, and the donation page. Nothing

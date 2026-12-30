@@ -52,7 +52,8 @@ that says what is set there now. On *Ports*: the host the exit reaches them at, 
 connections per user address, UDP clients per port and *Real user IPs (PROXY protocol)* so Xray sees
 each user's address (only with `acceptProxyProtocol` on in Xray, see
 [configuration](configuration.md#real-user-addresses-proxy_protocol)). On *Connection*: the
-encryption, sealed QUIC (on by default), mux and its settings, the WebSocket path and Host, the TLS
+encryption, sealed QUIC (on by default), mux and its settings, the
+[TCP socket options](configuration.md), the WebSocket path and Host, the TLS
 server name and idle connections.
 
 The wizard picks the port for you: 3080 for the first tunnel on a server, then 3081, 3082 and so on, the

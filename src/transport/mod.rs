@@ -18,6 +18,7 @@ pub mod quic;
 mod quic_obfs;
 #[cfg(feature = "quic")]
 mod quic_wire;
+pub mod sockopt;
 pub mod tcp;
 pub mod tls;
 pub mod ws;

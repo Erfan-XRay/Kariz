@@ -15,6 +15,7 @@ import { EncryptionChoice, cipherOf, cipherReady } from "./EncryptionChoice";
 import { QuicObfs, obfsOf } from "./QuicObfs";
 import { KcpFields, emptyKcp, kcpSpecOf, kcpToSpec } from "./PaqetFields";
 import { PerIpLimit, perIpOf } from "./PerIpLimit";
+import { SockoptFields, emptySockopt, hasSockopt, sockoptBad, sockoptOf } from "./SockoptFields";
 import { UdpFlows, udpFlowsOf } from "./UdpFlows";
 import { ProxyProtocol, proxyOf } from "./ProxyProtocol";
 import type { ProxyChoice } from "./ProxyProtocol";
@@ -147,6 +148,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const [target, setTarget] = useState("127.0.0.1");
   const [perIp, setPerIp] = useState("");
   const [udpFlows, setUdpFlows] = useState("");
+  const [sockopt, setSockopt] = useState(emptySockopt());
   const [proxy, setProxy] = useState<ProxyChoice>("off");
   const [pool, setPool] = useState<number | undefined>();
   const [check, setCheck] = useState<{ entry: CheckReply; exit: CheckReply } | null>(null);
@@ -258,6 +260,8 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     quic_obfs: obfsOf(obfs, transport),
     max_conns_per_ip: perIpOf(perIp).value,
     udp_max_flows: protocol.includes("udp") ? udpFlowsOf(udpFlows).value : undefined,
+    entry_sockopt: sockoptOf(sockopt, "entry", transport),
+    exit_sockopt: sockoptOf(sockopt, "exit", transport),
     proxy_protocol: proxyOf(proxy, protocol),
     tls_cert: transport === "wss" && tls.mode !== "self" && tls.cert ? tls.cert : undefined,
     tls_key: transport === "wss" && tls.mode !== "self" && tls.key ? tls.key : undefined,
@@ -288,6 +292,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
       if (muxToSpec(mux).bad) return t(`mux.${muxToSpec(mux).bad}`) + ": " + t("mux.badValue");
       const bad = transport === "paqet" ? kcpToSpec(kcp, profile).bad : undefined;
       if (bad) return t(`kcp.bad.${bad}`);
+      if (hasSockopt(transport) && sockoptBad(sockopt)) return t(`sockopt.bad.${sockoptBad(sockopt)}`);
     }
     return "";
   };
@@ -380,6 +385,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const muxSpec = muxToSpec(mux);
   const kcpSpec = kcpToSpec(kcp, profile);
   const kcpNote = transport === "paqet" && kcpSpec.spec ? t("kcp.custom") : t("kcp.fromProfile");
+  const sockoptSet = !!(sockoptOf(sockopt, "entry", transport) || sockoptOf(sockopt, "exit", transport));
   const selfSigned = transport === "wss" && tls.mode === "self";
   const plainTcp = transport === "tcp" && !muxOn;
   const udpPorts = protocol.includes("udp");
@@ -388,6 +394,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
       transport !== "quic" && pairOf(t("enc.title"), t(`enc.${enc}`)),
       transport === "quic" && obfs && "obfs",
       pairOf("mux", t(muxShown ? "mux.on" : "mux.off")),
+      sockoptSet && t("sockopt.title"),
     ],
     [],
   );
@@ -782,6 +789,11 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                       <MuxFields value={mux} onChange={setMux} profile={profile} transport={transport} />
                     </More>
                   )}
+                {hasSockopt(transport) && (
+                  <More title={t("sockopt.title")} note={t(sockoptSet ? "sockopt.set" : "sockopt.unset")} show={!!why && !!sockoptBad(sockopt)}>
+                    <SockoptFields value={sockopt} onChange={setSockopt} transport={transport} entryName={serverName(entry)} exitName={serverName(exit)} />
+                  </More>
+                )}
                   {paqet && (
                     <More title={t("kcp.title")} note={kcpNote} show={!!why && !!kcpSpec.bad}>
                       <KcpFields value={kcp} onChange={setKcp} profile={profile} />

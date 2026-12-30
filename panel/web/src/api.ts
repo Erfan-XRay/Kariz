@@ -458,12 +458,26 @@ export interface PairRequest {
   max_conns_per_ip?: number;
   /** The entry side's UDP flows (clients) per port; left out: the default (4096). */
   udp_max_flows?: number;
+  /** Each side's `[tunnel.sockopt]`, for transports over TCP; left out: the system's values. */
+  entry_sockopt?: SockoptSpec;
+  exit_sockopt?: SockoptSpec;
   /** `v1` or `v2`: the target gets a PROXY header with each user's address on every TCP port; left out: none. */
   proxy_protocol?: string;
   forwards: ForwardSpec[];
   rotate?: boolean;
   /** Direct mode: run over this private GRE network (its id). */
   network?: string;
+}
+
+/** One side's `[tunnel.sockopt]`: kernel options for the tunnel's TCP connections. */
+export interface SockoptSpec {
+  mss?: number;
+  user_timeout_secs?: number;
+  congestion?: string;
+  interface?: string;
+  mark?: number;
+  /** Options by number; only the config file sets them. */
+  custom?: { level: number; opt: number; value: number | string }[];
 }
 
 /** One side of a tunnel as an agent keeps it (never with its token). */
@@ -491,6 +505,7 @@ export interface Spec {
   quic_obfs?: boolean;
   max_conns_per_ip?: number;
   udp_max_flows?: number;
+  sockopt?: SockoptSpec;
   proxy_protocol?: string;
   forwards: ForwardSpec[];
 }
