@@ -26,7 +26,7 @@ Unknown keys are errors, so a typo is caught rather than ignored.
 | `token` | at least 16 characters | required | Same on both sides. Generate with `kariz token`. |
 | `encryption` | `auto`, `chacha20-poly1305`, `aes-256-gcm`, `none` | `auto` | `auto` dials with AES-256-GCM on CPUs with AES instructions, else ChaCha20-Poly1305, and accepts either. `none` only authenticates; set it on both sides or neither. `quic` always uses TLS 1.3: leave `auto`. |
 | `pool` | at least 1 | `8` | Reverse mode without mux: idle connections the exit keeps open. |
-| `speedtest` | `true`, `false` | `true` | The exit answers speed test streams from `kariz speedtest` on the entry side (at most 32 at once). They only produce, read and echo data. See [Speed test](speedtest.md). |
+| `speedtest` | `true`, `false` | `true` | The exit answers speed test streams from `kariz speedtest` on the entry side (at most 136 at once). They only produce, read and echo data. See [Speed test](speedtest.md). |
 
 ## `[tunnel.mux]`
 

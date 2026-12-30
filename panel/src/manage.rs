@@ -1195,7 +1195,7 @@ pub async fn speedtest_with(
     seconds: u32,
     streams: u32,
     udp: bool,
-    on_progress: impl FnMut(&str),
+    mut on_progress: impl FnMut(&str),
 ) -> SpeedReply {
     let failed = |error: String| SpeedReply {
         ok: false,
@@ -1208,7 +1208,24 @@ pub async fn speedtest_with(
         Err(e) => return failed(format!("{e:#}")),
     };
     let limit = Duration::from_secs(options.seconds * 3 + 40);
-    match tokio::time::timeout(limit, measure(&config, options, on_progress)).await {
+    let test = async {
+        match measure(&config, options, &mut on_progress).await {
+            // The tunnel's daemon is older than this agent (not restarted since the update) and
+            // takes fewer streams.
+            Err(e)
+                if options.streams > kariz::speedtest::OLD_MAX_STREAMS
+                    && format!("{e:#}").contains("streams must be") =>
+            {
+                let options = kariz::speedtest::Options {
+                    streams: kariz::speedtest::OLD_MAX_STREAMS,
+                    ..options
+                };
+                measure(&config, options, &mut on_progress).await
+            }
+            result => result,
+        }
+    };
+    match tokio::time::timeout(limit, test).await {
         Ok(Ok(report)) => SpeedReply {
             ok: true,
             error: None,

@@ -1693,6 +1693,9 @@ struct SpeedBody {
     udp: Option<bool>,
 }
 
+/// Seconds each way of a speed test that does not say.
+const SPEED_SECONDS: u32 = 15;
+
 async fn tunnel_speedtest(
     State(state): State<AppState>,
     peer: Peer,
@@ -1712,8 +1715,8 @@ async fn tunnel_speedtest(
     match pair::speedtest(
         &state.hub,
         &body.name,
-        body.seconds.unwrap_or(10),
-        body.streams.unwrap_or(4),
+        body.seconds.unwrap_or(SPEED_SECONDS),
+        body.streams.unwrap_or(kariz::speedtest::MAX_STREAMS as u32),
         body.udp.unwrap_or(true),
     )
     .await
@@ -1749,8 +1752,8 @@ async fn tunnel_speedtest_start(
     match pair::speedtest_start(
         &state.hub,
         &body.name,
-        body.seconds.unwrap_or(10),
-        body.streams.unwrap_or(4),
+        body.seconds.unwrap_or(SPEED_SECONDS),
+        body.streams.unwrap_or(kariz::speedtest::MAX_STREAMS as u32),
         body.udp.unwrap_or(true),
     )
     .await
