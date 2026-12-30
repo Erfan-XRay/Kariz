@@ -353,7 +353,7 @@ const fake: typeof api = {
   newLink: async () => ({ token: Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join(""), valid_for: 600 }),
 
   // ---- servers
-  servers: async () => ({ servers: w.servers.map(w.serverInfo), agents: true, tunnel_meta: w.meta }),
+  servers: async () => ({ servers: w.servers.map(w.serverInfo), agents: true, tunnel_meta: w.meta, tunnel_backups: { ...w.backups } }),
   joinCode: async (name) => join(name),
   joinGre: async (name, ip, network, _transport, kind = "gre") => join(name, { ip, network: networkFor(network, kind), kind }),
   joinReverse: async (name, host, _port, _transport, gre) => join(name, gre && { ip: gre.ip || host, network: networkFor(gre.network, gre.kind ?? "gre"), kind: gre.kind ?? "gre" }),
@@ -409,7 +409,8 @@ const fake: typeof api = {
     const x = find(body.name);
     const { rotate, ...req } = body;
     const gone = [x.req.entry, x.req.exit].filter((id) => id !== body.entry && id !== body.exit);
-    const steps = ["look", "check_entry", "check_exit", "write_entry", "write_exit", "restart_entry", "restart_exit", "connect", ...gone.map((id) => `drop_exit:${w.serverOf(id)?.name ?? id}`)];
+    const spare = w.tunnelOf(w.backupFor(body.name) ?? "");
+    const steps = ["look", "check_entry", "check_exit", "write_entry", "write_exit", "restart_entry", "restart_exit", "connect", ...gone.map((id) => `drop_exit:${w.serverOf(id)?.name ?? id}`), ...(spare ? ["backup_ports"] : [])];
     return operate(
       "edit",
       body.name,
@@ -418,6 +419,7 @@ const fake: typeof api = {
       () => {
         if (x.req.transport !== req.transport) x.via = settle(req);
         x.req = req;
+        if (spare) spare.req = { ...spare.req, forwards: req.forwards };
         x.active = true;
         w.setLinked(x, true);
         w.tell("change", body.name);
@@ -441,7 +443,31 @@ const fake: typeof api = {
   },
   deleteTunnel: async (name) => {
     find(name);
-    return operate("delete", name, ["delete_entry", "delete_exit"], () => {}, () => w.setTunnels(w.tunnels.filter((x) => x.req.name !== name)));
+    const spare = w.backupFor(name);
+    return operate("delete", name, ["delete_entry", "delete_exit", ...(spare ? ["look_backup", "delete_entry", "delete_exit"] : [])], () => {}, () => {
+      w.setTunnels(w.tunnels.filter((x) => x.req.name !== name && x.req.name !== spare));
+      delete w.backups[name];
+      if (spare) delete w.backups[spare];
+    });
+  },
+  addBackup: async ({ main, name, entry, dial, port }) => {
+    const { req } = find(main);
+    if (w.backupFor(main)) throw no("has_backup", 409);
+    const host = req.mode === "reverse" ? dial : req.dial.slice(0, req.dial.lastIndexOf(":"));
+    const r = await fake.createTunnel({ ...req, name, entry, fallbacks: undefined, listen: `0.0.0.0:${port}`, dial: `${host}:${port}` });
+    w.backups[name] = main;
+    return r;
+  },
+  changeBackup: async (name, action) => {
+    const spare = w.backupFor(name);
+    if (!spare) throw no("no_backup", 409);
+    delete w.backups[spare];
+    if (action === "swap") w.backups[name] = spare;
+    return DONE;
+  },
+  syncBackup: async (name) => {
+    const [x, spare] = [find(name), find(w.backupFor(name) ?? "")];
+    return operate("edit", spare.req.name, ["backup_ports"], () => {}, () => (spare.req = { ...spare.req, forwards: x.req.forwards }));
   },
   labelTunnel: async (name, label) => {
     w.meta[name] = { ...w.meta[name], label: label || undefined };
