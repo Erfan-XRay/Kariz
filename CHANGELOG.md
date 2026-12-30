@@ -1,7 +1,25 @@
 # Changelog
 
-## Unreleased
+## 3.1.0-beta.1 - 2026-12-31
 
+The first beta of 3.1.0, mostly what users asked for: a tunnel can have several addresses whatever its
+transport, a backup entry server, a choice of what smart uses, downloads that skip the entry server,
+and a speed test that shows the most a tunnel carries. Your tunnels need no change, and servers on
+3.0.x keep working with it; a server needs this version only for the new settings you turn on, and the
+panel tells you when it does. The panel offers betas on the beta channel only.
+
+- **More than one address for every transport with mux, in your order**, not only for smart: `tcpmux`,
+  `ws`, `wss`, `kcp`, `quic`, and `paqet` with public IPv4 addresses. Press *Add a backup address* next to
+  the tunnel's address. When one goes silent the tunnel notices in about 4 seconds, goes on over the next,
+  and comes back when the better one holds again; Telegram tells you. Only the side that dials needs
+  this version ([more than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
+- **You choose what smart uses, and in which order.** QUIC and WSS join TCP, KCP and WebSocket; *More
+  options* has the list, with each one's port. A new smart tunnel starts with QUIC as well, on the UDP
+  port after the tunnel's, and WSS, on the TCP port two after the tunnel's, is one press away: open those ports in your
+  firewall. Tunnels you already have keep what they use. Every server of the tunnel needs this version
+  for it ([smart](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#smart-auto)).
+- **smart moves to the next address sooner.** Addresses are tried side by side with the transports, so
+  a dead first address costs about 3 seconds, however many transports there are.
 - **TCP socket options for each tunnel** (`[tunnel.sockopt]`), for `tcp`, `tcpmux`, `ws`, `wss`
   and the TCP ways of `smart`: the largest segment (MSS) for paths where a tunnel connects and
   then stalls, how long a silent connection is waited for, the congestion control, the network
@@ -13,7 +31,7 @@
   the first entry server goes away, users can come in at the second one, and the message in Telegram
   says that the backup is ready and at which address. Your users need both addresses, for example as
   two servers in their subscription: a link with one address does not move by itself
-  ([how it works](docs/panel.md#a-backup-server)). Only the panel's own server needs the update.
+  ([how it works](https://github.com/Erfan-XRay/Kariz/blob/main/docs/panel.md#a-backup-server)). Only the panel's own server needs the update.
 - **The speed test has one mode: the most the tunnel carries.** Quick, Standard, Max and Custom are
   gone; press Start and it opens 64 streams (32 at most before) for 15 seconds each way.
 - **Its numbers are more exact.** The upload counts what has arrived at the other server, not what the
@@ -28,7 +46,7 @@
   through the tunnel and download straight from the server abroad, so the entry server no longer pays
   for downloads. It checks that the inbound is open to users and that the entry server reaches it, and
   shows what to set in 3x-ui so that subscriptions do the same. It only works where users can reach
-  the server abroad ([guide](docs/direct-download.md)).
+  the server abroad ([guide](https://github.com/Erfan-XRay/Kariz/blob/main/docs/direct-download.md)).
 
 ## 3.0.2 - 2026-12-24
 
