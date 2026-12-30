@@ -83,6 +83,10 @@ pub enum Request {
     /// The path MTU to `remote` (another server's public address), measured with pings
     /// that may not be fragmented. Since 2.7.0.
     NetPmtu { remote: String },
+    /// Whether a TCP connection from this server to `host:port` opens (it is closed at once):
+    /// for a direct download, if the exit side's port can be reached from the entry side.
+    /// Since 3.1.0.
+    TcpReach { host: String, port: u16 },
     /// Listen for one benchmark test session ([`kariz::bench`]) over `transport` with the
     /// tunnel `profile`, on `port` of every IPv4 address, or of the address `bind` (this
     /// server's IPv6 address: a listener of its own beside the IPv4 one on the same port)
@@ -237,6 +241,17 @@ pub struct NetStatus {
 pub struct PmtuReply {
     #[serde(default)]
     pub mtu: Option<u32>,
+}
+
+/// The answer to [`Request::TcpReach`]: how long the connection took, or why there was none
+/// (`timeout`, `refused`, `resolve`, or the system's words).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReachReply {
+    pub ok: bool,
+    #[serde(default)]
+    pub ms: Option<f64>,
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

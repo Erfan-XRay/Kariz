@@ -1755,6 +1755,29 @@ pub async fn speedtest_poll(
         .map_err(|_| anyhow::anyhow!("the server's answer was not understood"))
 }
 
+/// Whether the entry side of a tunnel can open a TCP connection to `host:port`.
+/// `old_agent`: its agent does not know the question.
+pub async fn reach(
+    hub: &Hub,
+    name: &str,
+    host: &str,
+    port: u16,
+) -> Result<crate::wire::ReachReply> {
+    let server = speedtest_server(hub, name)?;
+    let request = Request::TcpReach {
+        host: host.to_owned(),
+        port,
+    };
+    let raw = hub.ask(&server, &request).await?;
+    let reply: crate::wire::ReachReply = serde_json::from_slice(&raw)
+        .map_err(|_| anyhow::anyhow!("the server's answer was not understood"))?;
+    // How an agent answers a request it does not know.
+    if reply.error.as_deref() == Some("unknown request") {
+        bail!("old_agent");
+    }
+    Ok(reply)
+}
+
 pub async fn speedtest(
     hub: &Hub,
     name: &str,

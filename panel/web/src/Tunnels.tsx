@@ -86,6 +86,7 @@ function RenameDialog({ tunnel, onClose, onSaved }: { tunnel: Tunnel; onClose: (
 }
 import { Checklist, opError, useOp } from "./ops";
 import { RouteScene } from "./RouteScene";
+import { DirectDownload } from "./DirectDownload";
 import { SpeedTest } from "./SpeedTest";
 import { BenchPanel, isV6 } from "./Benchmark";
 import type { BenchChoice } from "./Benchmark";
@@ -564,6 +565,7 @@ function TunnelPage({
           ["overview", t("td.tab.overview")],
           ["usage", t("td.tab.usage")],
           ["tools", t("td.tab.tools")],
+          ["direct", t("dd.title")],
           ["schedule", t("td.tab.schedule")],
         ]}
       />
@@ -665,6 +667,12 @@ function TunnelPage({
         )}
       </div>
 
+      <div className="tab-panel" role="tabpanel" id="td-panel-direct" aria-labelledby="td-tab-direct" hidden={tab !== "direct"}>
+        <Card title={t("dd.title")} sub={t("dd.sub")}>
+          {tab === "direct" && <DirectDownload tunnel={tunnel} />}
+        </Card>
+      </div>
+
       <div className="tab-panel" role="tabpanel" id="td-panel-usage" aria-labelledby="td-tab-usage" hidden={tab !== "usage"}>
         <Card title={t("us.title")} sub={t("us.sub")} actions={<ResetUsage kind="tunnel" id={tunnel.name} name={tunnel.name} />}>
           {tab === "usage" && (
@@ -686,7 +694,7 @@ function TunnelPage({
   );
 }
 
-type TunnelTab = "overview" | "usage" | "tools" | "schedule";
+type TunnelTab = "overview" | "usage" | "tools" | "direct" | "schedule";
 
 type Filter = "all" | TunnelState;
 

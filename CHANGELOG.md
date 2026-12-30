@@ -24,6 +24,11 @@
 - **A new speed test page**, made for a phone first: a gauge with Start and Stop in it, where slow and
   fast tunnels both have room, and the course of the download and the upload under it.
 - `kariz speedtest` runs the same test; `--seconds` is 15 and `--streams` 64 unless you say otherwise.
+- **Direct download.** A tunnel's page has a new tab that turns your XHTTP links into ones that upload
+  through the tunnel and download straight from the server abroad, so the entry server no longer pays
+  for downloads. It checks that the inbound is open to users and that the entry server reaches it, and
+  shows what to set in 3x-ui so that subscriptions do the same. It only works where users can reach
+  the server abroad ([guide](docs/direct-download.md)).
 
 ## 3.0.2 - 2026-12-24
 

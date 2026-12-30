@@ -313,6 +313,28 @@ test.describe("the tunnel", () => {
     await expect(head.locator(".td-system")).toHaveCount(0);
   });
 
+  test("makes a direct-download link and checks its path", async ({ page }) => {
+    await signIn(page);
+    await goTo(page, "tunnels");
+    await page.locator(".t-name").first().click();
+    await page.locator("#td-tab-direct").click();
+    // the inbound here is the test's echo server, which listens on 127.0.0.1 only
+    await page.locator("#dd-from").fill("127.0.0.1");
+    await page.locator("#dd-up").fill("entry.example.com");
+    const links = page.locator("#dd-links");
+    await links.fill("vless://7a4f6c1e-2f0b-4b39-9c56-0a1b2c3d4e5f@203.0.113.9:443?type=ws&security=tls");
+    await expect(page.locator(".dd .err")).toContainText("does not use XHTTP");
+    await links.fill(`vless://7a4f6c1e-2f0b-4b39-9c56-0a1b2c3d4e5f@203.0.113.9:${echoPort}?type=xhttp&security=reality&sni=www.example.com&pbk=KEY&path=%2Fup#user`);
+    const made = page.locator(".dd > .field .code");
+    await expect(made).toContainText("@entry.example.com:");
+    await expect(made).toContainText("downloadSettings");
+    await page.getByRole("button", { name: "Check the download path" }).click();
+    await expect(page.locator(".dd-check .bad")).toContainText("open only to the server itself");
+    await expect(page.locator(".dd-check .ok")).toContainText("reached the download address");
+    const { violations } = await new AxeBuilder({ page }).include(".dd").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(violations.map((v) => `${v.id} ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+  });
+
   test("is stopped, started again and deleted, from its page", async ({ page }) => {
     await signIn(page);
     await goTo(page, "tunnels");

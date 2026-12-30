@@ -406,3 +406,28 @@
 @media (pointer: coarse), (max-width: 767px) {
   .chart-head .seg button, .us-controls .seg button { min-height: 40px; }
 }
+
+/* ------------------------------------------------------------------ direct download */
+
+.dd { display: grid; gap: var(--sp-5); }
+.dd > * { min-width: 0; }
+.dd-ways, .dd-check ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.dd-ways li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); }
+.dd-ways li > svg:first-child { color: var(--water); }
+[dir="rtl"] .dd-ways li > svg:not(:first-child) { transform: scaleX(-1); }
+.dd-ways b { color: var(--text); font-weight: 600; margin-inline-end: var(--sp-2); }
+.dd-notes { margin: 0 0 var(--sp-3); padding-inline-start: 1.4em; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); max-width: 76ch; }
+.dd textarea { overflow-wrap: anywhere; font-size: 13px; }
+.dd-addr { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: var(--sp-2); }
+.dd-check { display: grid; gap: var(--sp-3); justify-items: start; }
+.dd-check li { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); max-width: 76ch; }
+.dd-check li svg { flex: none; margin-top: 3px; }
+.dd-check .ok svg { color: var(--water); }
+.dd-check .ok { color: var(--text); }
+.dd-check .bad svg { color: var(--danger); }
+.dd-check .note { color: var(--text-2); }
+.dd .code { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dd .more .help { margin: 0 0 var(--sp-2); }
+@media (max-width: 720px) {
+  .dd .grid-2 { grid-template-columns: minmax(0, 1fr); }
+}
