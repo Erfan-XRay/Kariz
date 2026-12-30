@@ -8,7 +8,7 @@ import { More } from "./Choice";
 import { Checklist, opError, useOp } from "./ops";
 import { freeTunnelPort, portOf, portsInUse } from "./ports";
 import { useApp } from "./store";
-import { hostPort } from "./transport";
+import { hostPort, portsAfter, smartPorts } from "./transport";
 import { Card, Dialog, Icon } from "./ui";
 import { NAME, Picker, addressesOf, suggestName } from "./Wizard";
 
@@ -22,12 +22,9 @@ export function backupSpot(main: BackupOf, entry: string, servers: ServerInfo[])
   // The backup opens the main tunnel's user ports on its entry server; a direct one is beside the main tunnel on
   // the exit, which may be too new to be in the server's list.
   if (main.mode === "reverse") for (const f of main.forwards) used.add(+portOf(f.listen));
-  else {
-    used.add(+portOf(main.listen));
-    if (main.transport === "auto") used.add(+portOf(main.listen) + 1);
-  }
+  else for (let i = 0; i <= portsAfter(main.transport, main.auto_transports); i++) used.add(+portOf(main.listen) + i);
   const hosts = acceptor ? addressesOf(acceptor).filter((a) => main.transport !== "paqet" || !a.includes(":")) : [];
-  return { acceptor, host: hosts[0] ?? "", port: String(freeTunnelPort(used, main.transport)) };
+  return { acceptor, host: hosts[0] ?? "", port: String(freeTunnelPort(used, main.transport, main.auto_transports)) };
 }
 
 /** A free name for the backup, made of its two servers like any tunnel's. */
@@ -43,10 +40,10 @@ export const backupServers = (servers: ServerInfo[], entry: string, exit: string
 
 /** Which ports the backup needs open: its own on the accepting server, and the users' on its entry. */
 export function BackupPorts({ main, acceptor, port, entry }: { main: BackupOf; acceptor: string; port: string; entry: string }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const own =
     main.transport === "auto"
-      ? t(main.auto_transports?.includes("quic") ? "wz.autoPortsQuic" : "wz.autoPorts", { server: acceptor, tcp: port, udp: port, ws: String(+port + 1) })
+      ? t("wz.autoPorts", { server: acceptor, ports: smartPorts(main.auto_transports ?? [], port, lang) })
       : t(["quic", "kcp"].includes(main.transport) ? "wz.openUdp" : "wz.openTcp", { server: acceptor, port });
   return (
     <span className="help">

@@ -628,8 +628,8 @@ async fn start_via(
     target_port: u16,
     proxy: impl FnOnce(u16) -> (u16, Option<Proxy>),
 ) -> Tunnel {
-    // Auto also listens on the port after the tunnel's (WebSocket).
-    let tunnel_port = free_ports(2);
+    // Auto also listens on the two ports after the tunnel's (WebSocket, QUIC, TLS).
+    let tunnel_port = free_ports(3);
     let (dial_port, proxy) = proxy(tunnel_port);
     let user_port = free_port();
     let mode = setup.mode;
@@ -980,6 +980,9 @@ tunnel_tests! {
     quic_reverse_second_address: Setup::quic("reverse").first_dead();
     auto_reverse_over_quic: Setup::auto("reverse", r#"["quic"]"#);
     auto_direct_over_quic: Setup::auto("direct", r#"["quic"]"#);
+    auto_reverse_over_wss: Setup::auto("reverse", r#"["wss"]"#);
+    auto_direct_over_wss: Setup::auto("direct", r#"["wss"]"#);
+    auto_reverse_second_address: Setup::auto("reverse", r#"["wss", "tcpmux", "kcp", "ws", "quic"]"#).first_dead();
     auto_direct_with_quic: Setup::auto("direct", r#"["tcpmux", "kcp", "ws", "quic"]"#);
 }
 

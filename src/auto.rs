@@ -3,7 +3,7 @@
 //!
 //! The accepting side listens for all of the tunnel's transports at once
 //! (`tunnel.auto_transports`, else [`KINDS`]): `tcpmux` on TCP port P, `kcp` on UDP port P,
-//! `ws` on TCP port P+1 and `quic` (always sealed) on UDP port P+1. The dialing side has a
+//! `ws` on TCP port P+1, `quic` (always sealed) on UDP port P+1 and `wss` on TCP port P+2. The dialing side has a
 //! list of *ways* to try: every address of the other side (`tunnel.remote`, then
 //! `tunnel.fallback_remotes`, in the user's order) over each of the transports. It
 //!
@@ -21,6 +21,7 @@
 //! A tunnel with one transport of its own can have more than one address too: its ways are
 //! then that transport on each address, and everything above holds for them.
 
+use std::collections::VecDeque;
 use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
@@ -34,7 +35,7 @@ use tokio::time::{sleep, timeout, Instant};
 use tracing::{debug, info, warn};
 
 use crate::channel::{self, Link};
-use crate::config::{Config, TransportKind, Tuning, WsConfig};
+use crate::config::{Config, TlsConfig, TransportKind, Tuning, WsConfig};
 use crate::crypto::Crypto;
 use crate::mux::{MuxSession, SessionConfig, Side};
 #[cfg(feature = "quic")]
@@ -54,11 +55,12 @@ pub const KINDS: [TransportKind; 3] =
 /// The transports `tunnel.auto_transports` can name. Paqet is deliberately absent: it needs
 /// root or CAP_NET_RAW and host firewall rules, so it is never entered by automatic
 /// fallback.
-pub const CHOICES: [TransportKind; 4] = [
+pub const CHOICES: [TransportKind; 5] = [
     TransportKind::Tcpmux,
     TransportKind::Kcp,
     TransportKind::Ws,
     TransportKind::Quic,
+    TransportKind::Wss,
 ];
 
 /// Seconds between mux pings of a tunnel with several ways (a silent peer is dead after twice
@@ -79,6 +81,9 @@ struct Timing {
     attempt: Duration,
     /// How long a way is waited for before the next one is tried beside it.
     stagger: Duration,
+    /// How long after its start a way can still win over one that is less preferred and got
+    /// through sooner.
+    patience: Duration,
     /// A session that ends sooner than this counts against its way.
     short: Duration,
     /// How long a way is left alone, the first time; doubled each time after that.
@@ -92,7 +97,8 @@ struct Timing {
 
 const TIMING: Timing = Timing {
     attempt: Duration::from_secs(4),
-    stagger: Duration::from_secs(2),
+    stagger: Duration::from_secs(1),
+    patience: Duration::from_secs(2),
     short: Duration::from_secs(60),
     rest: Duration::from_secs(10 * 60),
     rest_max: Duration::from_secs(2 * 60 * 60),
@@ -110,8 +116,18 @@ fn ws_path(token: &str) -> String {
 fn settings_for(base: &Settings, kind: TransportKind, token: &str) -> Settings {
     let mut settings = base.clone();
     settings.kind = kind;
-    settings.tls = None;
-    settings.ws = (kind == TransportKind::Ws).then(|| WsConfig {
+    // The peers prove themselves with the token inside the TLS connection, so any certificate
+    // will do: the listening side makes one.
+    let wss = kind == TransportKind::Wss;
+    settings.own_cert = wss;
+    settings.tls = wss.then_some(TlsConfig {
+        cert: None,
+        key: None,
+        sni: None,
+        pin_sha256: None,
+        insecure: true,
+    });
+    settings.ws = matches!(kind, TransportKind::Ws | TransportKind::Wss).then(|| WsConfig {
         path: ws_path(token),
         host: None,
         user_agent: None,
@@ -121,14 +137,19 @@ fn settings_for(base: &Settings, kind: TransportKind, token: &str) -> Settings {
     settings
 }
 
-/// The address `kind` uses when the tunnel's is `addr`: `ws` (TCP) and `quic` (UDP) are on
-/// the next port, the others on the port itself (TCP and UDP).
-pub fn addr_for(kind: TransportKind, addr: &str) -> io::Result<String> {
-    if matches!(kind, TransportKind::Ws | TransportKind::Quic) {
-        crate::link::next_port(addr)
-    } else {
-        Ok(addr.to_owned())
+/// How far from the tunnel's port the one of `kind` is: `tcpmux` (TCP) and `kcp` (UDP) are
+/// on the port itself, `ws` (TCP) and `quic` (UDP) on the next, `wss` on the one after.
+pub fn port_offset(kind: TransportKind) -> u16 {
+    match kind {
+        TransportKind::Ws | TransportKind::Quic => 1,
+        TransportKind::Wss => 2,
+        _ => 0,
     }
+}
+
+/// The address `kind` uses when the tunnel's is `addr`.
+pub fn addr_for(kind: TransportKind, addr: &str) -> io::Result<String> {
+    (0..port_offset(kind)).try_fold(addr.to_owned(), |at, _| crate::link::next_port(&at))
 }
 
 /// What a multiplexed tunnel connects or listens with: its transports, its keys, and how the
@@ -411,64 +432,110 @@ impl Ways {
         }
     }
 
+    /// The order the ways of `wanted` (best first) are started in: the first one, then one
+    /// transport on every address before the next transport, so another address gets its turn
+    /// soon when the first one is dead for all of them.
+    fn starts(&self, wanted: &[usize]) -> VecDeque<usize> {
+        let kinds = self
+            .ways
+            .iter()
+            .take_while(|w| w.remote == self.ways[0].remote);
+        let kinds = kinds.count();
+        let state = self.lock();
+        let now = Instant::now();
+        let mut starts: Vec<usize> = (0..wanted.len()).collect();
+        starts.sort_by_key(|rank| {
+            let at = wanted[*rank];
+            let resting = state.records[at].resting.is_some_and(|until| until > now);
+            (*rank != 0, resting, at % kinds, at)
+        });
+        starts.into()
+    }
+
+    /// Connects over the best way that gets through. They are started one after another; when
+    /// one gets through, the better ones that had no time yet get it ([`Timing::patience`]),
+    /// all at once, before it is taken.
     async fn connect(&self, wait: Duration) -> io::Result<Session> {
         // However many ways there are, the last one gets its turn too.
         let turns = u32::try_from(self.ways.len()).unwrap_or(u32::MAX);
         let all = self.timing.stagger.saturating_mul(turns) + self.timing.attempt;
         let deadline = Instant::now() + wait.max(all);
-        let mut waiting = self.order().into_iter();
-        let mut tries = JoinSet::new();
-        let mut last = None;
+        // From here on a way is its place in `wanted`.
+        let wanted = self.order();
+        let mut starts = self.starts(&wanted);
+        let mut started: Vec<Option<Instant>> = vec![None; wanted.len()];
+        let mut failed = vec![false; wanted.len()];
         // Dropped on return, the set ends the tries that are still going.
+        let mut tries = JoinSet::new();
+        let mut best: Option<(usize, Opened)> = None;
+        let mut last = None;
+        let mut next_start = Instant::now();
         loop {
-            let more = match waiting.next() {
-                Some(at) => {
-                    let (way, crypto) = (self.ways[at].clone(), self.plan.crypto.clone());
-                    let limit = self.timing.attempt;
-                    tries.spawn(async move {
-                        let done = timeout(limit, way.dialer.connect(&crypto))
-                            .await
-                            .unwrap_or_else(|_| {
-                                Err(io::Error::new(
-                                    io::ErrorKind::TimedOut,
-                                    format!("{} handshake timed out", way.kind.name()),
-                                ))
-                            });
-                        (at, done)
-                    });
-                    true
-                }
-                None => false,
-            };
-            if !more && tries.is_empty() {
-                return Err(last.unwrap_or_else(|| io::Error::other("no way to try")));
+            let now = Instant::now();
+            // Once one got through only the better ones are of interest, and they start now.
+            let limit = best.as_ref().map_or(wanted.len(), |(rank, _)| *rank);
+            starts.retain(|rank| *rank < limit);
+            // With nothing under way there is nothing to wait for either.
+            while !starts.is_empty() && (best.is_some() || now >= next_start || tries.is_empty()) {
+                let rank = starts.pop_front().expect("not empty");
+                let way = self.ways[wanted[rank]].clone();
+                let (crypto, limit) = (self.plan.crypto.clone(), self.timing.attempt);
+                tries.spawn(async move {
+                    let done = timeout(limit, way.dialer.connect(&crypto))
+                        .await
+                        .unwrap_or_else(|_| {
+                            Err(io::Error::new(
+                                io::ErrorKind::TimedOut,
+                                format!("{} handshake timed out", way.kind.name()),
+                            ))
+                        });
+                    (rank, done)
+                });
+                started[rank] = Some(now);
+                next_start = now + self.timing.stagger;
             }
-            let next = async {
-                if more {
-                    sleep(self.timing.stagger).await
-                } else {
-                    std::future::pending().await
-                }
-            };
-            tokio::select! {
-                Some(done) = tries.join_next() => match done {
-                    Ok((at, Ok(opened))) => {
+            let until = if let Some((rank, _)) = &best {
+                // Until the last of the better ones had its time.
+                let open = (0..*rank)
+                    .filter(|r| !failed[*r])
+                    .filter_map(|r| started[r]);
+                let until = open.max().map(|at| at + self.timing.patience);
+                match until.filter(|until| *until > now) {
+                    Some(until) => until,
+                    None => {
+                        let (rank, opened) = best.take().expect("checked");
+                        let at = wanted[rank];
                         self.use_way(at);
                         return Ok(self.plan.session(opened, Some(self.ways[at].via())));
                     }
-                    Ok((at, Err(e))) => {
-                        let Via { transport, remote } = self.ways[at].via();
+                }
+            } else if now >= deadline {
+                return Err(last.unwrap_or_else(|| {
+                    io::Error::new(io::ErrorKind::TimedOut, "handshake timed out")
+                }));
+            } else if tries.is_empty() {
+                return Err(last.unwrap_or_else(|| io::Error::other("no way to try")));
+            } else if starts.is_empty() {
+                deadline
+            } else {
+                next_start.min(deadline)
+            };
+            tokio::select! {
+                Some(done) = tries.join_next() => match done {
+                    Ok((rank, Ok(opened))) => {
+                        if best.as_ref().map_or(true, |(other, _)| rank < *other) {
+                            best = Some((rank, opened));
+                        }
+                    }
+                    Ok((rank, Err(e))) => {
+                        failed[rank] = true;
+                        let Via { transport, remote } = self.ways[wanted[rank]].via();
                         debug!(transport, %remote, error = %e, "could not connect over this way");
                         last = Some(e);
                     }
                     Err(e) => last = Some(io::Error::other(e)),
                 },
-                () = next => {}
-                () = tokio::time::sleep_until(deadline) => {
-                    return Err(last.unwrap_or_else(|| {
-                        io::Error::new(io::ErrorKind::TimedOut, "handshake timed out")
-                    }));
-                }
+                () = tokio::time::sleep_until(until) => {}
             }
         }
     }
@@ -712,6 +779,7 @@ mod tests {
     const QUICK: Timing = Timing {
         attempt: Duration::from_secs(4),
         stagger: Duration::from_millis(700),
+        patience: Duration::from_millis(1400),
         short: Duration::from_secs(5),
         rest: Duration::from_secs(60),
         rest_max: Duration::from_secs(600),
@@ -719,14 +787,15 @@ mod tests {
         hold: Duration::from_millis(700),
     };
 
-    /// A port that is free for TCP and UDP, with the next one free for TCP.
+    /// A port that is free for TCP and UDP, with the next two free for TCP.
     async fn ports() -> (TcpListener, u16) {
         loop {
             let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = tcp.local_addr().unwrap().port();
-            if port < u16::MAX
+            if port < u16::MAX - 1
                 && std::net::UdpSocket::bind(("127.0.0.1", port)).is_ok()
                 && std::net::TcpListener::bind(("127.0.0.1", port + 1)).is_ok()
+                && std::net::TcpListener::bind(("127.0.0.1", port + 2)).is_ok()
             {
                 return (tcp, port);
             }
@@ -947,6 +1016,57 @@ mod tests {
             .await
             .unwrap();
         assert!(over_quic.closed_locally(), "retired, not lost");
+    }
+
+    /// An address where everything is swallowed without a word: all of its ports are held.
+    async fn silent() -> (String, impl Sized) {
+        let (tcp, port) = ports().await;
+        let held = (
+            std::net::UdpSocket::bind(("127.0.0.1", port)).unwrap(),
+            std::net::UdpSocket::bind(("127.0.0.1", port + 1)).unwrap(),
+            std::net::TcpListener::bind(("127.0.0.1", port + 1)).unwrap(),
+            std::net::TcpListener::bind(("127.0.0.1", port + 2)).unwrap(),
+        );
+        (format!("127.0.0.1:{port}"), (tcp, held))
+    }
+
+    /// With every transport chosen and the first address silent for all of them, the next one
+    /// is not kept waiting for each in turn.
+    #[cfg(feature = "quic")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn many_transports_do_not_slow_the_move_to_the_next_address() {
+        let (first, _held) = silent().await;
+        let (tcp, port) = ports().await;
+        drop(tcp);
+        let second = format!("127.0.0.1:{port}");
+        serve(TransportKind::Tcpmux, &second, FOREVER).await;
+        let plan = plan_with(base(TransportKind::Auto), Side::Client, CHOICES.to_vec());
+        let dial = Dial::many(plan, &[&first, &second], TIMING).unwrap();
+        let started = Instant::now();
+        let session = dial.connect(FOREVER).await.unwrap();
+        assert_eq!(&*session.via().unwrap().remote, second);
+        let took = started.elapsed();
+        println!("took {took:?}");
+        assert!(took < Duration::from_secs(5), "{took:?}");
+    }
+
+    /// The second address gets through sooner, but the first one still can over a transport
+    /// that is further down the list: the first address is what the user wants.
+    #[cfg(feature = "quic")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_better_way_wins_over_one_that_was_sooner() {
+        let (tcp, first) = ports().await;
+        let (tcp2, second) = ports().await;
+        drop(tcp2);
+        let (first, second) = (format!("127.0.0.1:{first}"), format!("127.0.0.1:{second}"));
+        serve(TransportKind::Tcpmux, &second, FOREVER).await;
+        serve(TransportKind::Wss, &first, FOREVER).await;
+        let plan = plan_with(base(TransportKind::Auto), Side::Client, CHOICES.to_vec());
+        let dial = Dial::many(plan, &[&first, &second], QUICK).unwrap();
+        let session = dial.connect(FOREVER).await.unwrap();
+        let via = session.via().unwrap();
+        assert_eq!((via.transport, &*via.remote), ("wss", first.as_str()));
+        drop(tcp);
     }
 
     /// The first address is dead: the next in the user's order is used, and named.

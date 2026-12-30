@@ -49,6 +49,9 @@ pub struct Settings {
     pub kind: TransportKind,
     pub ws: Option<WsConfig>,
     pub tls: Option<TlsConfig>,
+    /// A listening `wss` serves a self-signed certificate it makes at startup, not files
+    /// (`auto`, where the tunnel's own handshake proves both sides).
+    pub own_cert: bool,
     pub kcp: kcp::KcpParams,
 }
 
@@ -65,6 +68,7 @@ impl Settings {
             kind: tunnel.transport,
             ws: tunnel.ws.clone(),
             tls: tunnel.tls.clone(),
+            own_cert: false,
             kcp,
         }
     }
@@ -85,6 +89,7 @@ impl Listener {
     pub async fn bind(settings: &Settings, addr: &str, tuning: &Tuning) -> io::Result<Self> {
         // Certificate problems are reported before the port is taken.
         let tls = match settings.kind {
+            TransportKind::Wss if settings.own_cert => Some(tls::self_signed_acceptor()?),
             TransportKind::Wss => {
                 let tls = settings.tls.as_ref();
                 let (Some(cert), Some(key)) = (
