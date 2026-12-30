@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **TCP socket options for each tunnel** (`[tunnel.sockopt]`), for `tcp`, `tcpmux`, `ws`, `wss`
+  and the TCP ways of `smart`: the largest segment (MSS) for paths where a tunnel connects and
+  then stalls, how long a silent connection is waited for, the congestion control, the network
+  interface and a firewall mark. They are in the wizard and on the edit page under **More
+  options**, and each server is asked whether it can use them before anything is written. The
+  config file also takes any other option by its number. Nothing is set unless you set it.
 - **A backup server for a tunnel.** A second entry server to the same exit, with the same user ports,
   connected all the time. Add it in the tunnel wizard or on the page of a tunnel you already have. If
   the first entry server goes away, users can come in at the second one, and the message in Telegram

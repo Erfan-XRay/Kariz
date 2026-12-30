@@ -14,6 +14,7 @@ import { KcpFields, emptyKcp, kcpFromSpec, kcpSpecOf, kcpToSpec } from "./PaqetF
 import { PerIpLimit, perIpOf } from "./PerIpLimit";
 import { PortPresets } from "./PortPresets";
 import { UdpFlows, udpFlowsOf } from "./UdpFlows";
+import { SockoptFields, emptySockopt, hasSockopt, sockoptBad, sockoptFromSpecs, sockoptMoved, sockoptOf, sockoptSwapped } from "./SockoptFields";
 import { ProxyProtocol, proxyFromSpec, proxyOf } from "./ProxyProtocol";
 import type { ProxyChoice } from "./ProxyProtocol";
 import { GreChoice, linkWithAddress } from "./GreChoice";
@@ -82,6 +83,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
   const [obfs, setObfs] = useState(false);
   const [perIp, setPerIp] = useState("");
   const [udpFlows, setUdpFlows] = useState("");
+  const [sockopt, setSockopt] = useState(emptySockopt());
   const [proxy, setProxy] = useState<ProxyChoice>("off");
   // The private GRE network the tunnel runs over (its id), or none: found from the address the
   // tunnel listens on once the networks have come in.
@@ -160,6 +162,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
         setObfs(!!(a.quic_obfs ?? b.quic_obfs));
         setPerIp(String(a.max_conns_per_ip ?? b.max_conns_per_ip ?? ""));
         setUdpFlows(String(a.udp_max_flows ?? b.udp_max_flows ?? ""));
+        setSockopt(sockoptFromSpecs(a.sockopt, b.sockopt));
         setProxy(proxyFromSpec(a.proxy_protocol ?? b.proxy_protocol));
         // A tunnel that has no encryption already was confirmed when it was made.
         setEncAck((a.encryption ?? "auto") === "none");
@@ -207,11 +210,13 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
     const next = side === "entry" ? { entry: id, exit } : { entry, exit: id };
     const nextAcceptor = mode === "reverse" ? next.entry : next.exit;
     if (nextAcceptor !== acceptor) refit(nextAcceptor);
+    setSockopt((o) => sockoptMoved(o, next.entry !== entry, next.exit !== exit));
     setEntry(next.entry);
     setExit(next.exit);
   };
   const swap = () => {
     refit(dialer);
+    setSockopt(sockoptSwapped);
     setEntry(exit);
     setExit(entry);
   };
@@ -259,6 +264,8 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
     quic_obfs: obfsOf(obfs, transport),
     max_conns_per_ip: perIpOf(perIp).value,
     udp_max_flows: protocol.includes("udp") ? udpFlowsOf(udpFlows).value : undefined,
+    entry_sockopt: sockoptOf(sockopt, "entry", transport),
+    exit_sockopt: sockoptOf(sockopt, "exit", transport),
     proxy_protocol: proxyOf(proxy, protocol),
     tls_cert: transport === "wss" && tls.mode !== "self" && tls.cert ? tls.cert : undefined,
     tls_key: transport === "wss" && tls.mode !== "self" && tls.key ? tls.key : undefined,
@@ -328,6 +335,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
       const bad = kcpToSpec(kcp, profile).bad;
       if (bad) return t(`kcp.bad.${bad}`);
     }
+    if (hasSockopt(transport) && sockoptBad(sockopt)) return t(`sockopt.bad.${sockoptBad(sockopt)}`);
     if (perIpOf(perIp).bad) return t("perip.bad");
     if (protocol.includes("udp") && udpFlowsOf(udpFlows).bad) return t("udpflows.bad");
     return "";
@@ -348,6 +356,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
   const locked = running || op?.state === "done";
   // The folded card: what is set in it (or what it holds), and whether the error is about one of its fields.
   const udpPorts = protocol.includes("udp");
+  const sockoptSet = !!(sockoptOf(sockopt, "entry", transport) || sockoptOf(sockopt, "exit", transport));
   const moreNote = noteOf(
     [
       transport !== "quic" && enc !== "auto" && t(`enc.${enc}`),
@@ -355,6 +364,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
       MUX_OPTIONAL.includes(transport) && !muxOn && pairOf("mux", t("mux.off")),
       !!muxSpec.spec && t("mux.title"),
       transport === "paqet" && !!kcpSpec.spec && pairOf(t("kcp.title"), t("kcp.custom")),
+      sockoptSet && t("sockopt.title"),
       isWs && wsPath !== "/" && pairOf(t("wz.wsPath"), wsPath),
       isWs && wsHost && pairOf("Host", wsHost),
       transport === "wss" && tls.mode === "self" && sni && pairOf("SNI", sni),
@@ -370,6 +380,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
     !cipherReady(enc, transport, encAck) ||
     !!muxSpec.bad ||
     (transport === "paqet" && !!kcpSpec.bad) ||
+    (hasSockopt(transport) && !!sockoptBad(sockopt)) ||
     !!perIpOf(perIp).bad ||
     (udpPorts && !!udpFlowsOf(udpFlows).bad) ||
     (isWs && !wsPath.startsWith("/"));
@@ -583,6 +594,11 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
                   <More title={t("mux.title")} note={muxSpec.spec ? t("mux.custom") : t("mux.fromProfile")} show={!!muxSpec.bad}>
                       <MuxFields value={mux} onChange={setMux} profile={profile} transport={transport} />
                     </More>
+                )}
+                {hasSockopt(transport) && (
+                  <More title={t("sockopt.title")} note={t(sockoptSet ? "sockopt.set" : "sockopt.unset")} show={!!error && !!sockoptBad(sockopt)}>
+                    <SockoptFields value={sockopt} onChange={setSockopt} transport={transport} entryName={serverName(entry)} exitName={serverName(exit)} />
+                  </More>
                 )}
                 {transport === "paqet" && (
                   <More title={t("kcp.title")} note={kcpSpec.spec ? t("kcp.custom") : t("kcp.fromProfile")} show={!!error && !!kcpSpec.bad}>

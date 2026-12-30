@@ -276,7 +276,8 @@ connected server, best in another data center.
   and the name are filled in; you can change them.
 
 The backup is a tunnel of its own, with the same user ports, targets and connection settings, and its
-own token. It is **connected all the time**, so there is nothing to start when it is needed. It is under
+own token (but not the first server's network interface and firewall mark, which are that server's
+own). It is **connected all the time**, so there is nothing to start when it is needed. It is under
 its main tunnel in the list, and:
 
 - changing the main tunnel's user ports changes them on the backup too. If the backup's server is offline

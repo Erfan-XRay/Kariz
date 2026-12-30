@@ -504,6 +504,21 @@ fn print_summary(config: &Config) {
         tuning.buffer_size,
         tuning.keepalive.as_secs()
     );
+    if let Some(s) = &tuning.sockopt {
+        let set = [
+            s.mss.map(|v| format!("mss={v}")),
+            s.user_timeout_secs.map(|v| format!("user_timeout={v}s")),
+            s.congestion.as_ref().map(|v| format!("congestion={v}")),
+            s.interface.as_ref().map(|v| format!("interface={v}")),
+            s.mark.map(|v| format!("mark={v}")),
+            (!s.custom.is_empty()).then(|| format!("custom={}", s.custom.len())),
+        ];
+        let set: Vec<String> = set.into_iter().flatten().collect();
+        println!("  sockopt   : {} on tunnel connections", set.join(" "));
+        if let Err(e) = kariz::transport::sockopt::probe(s) {
+            println!("  warning   : {e}");
+        }
+    }
     if let Some(dscp) = tuning.dscp {
         let name = Dscp::name_of(dscp).map_or(String::new(), |n| format!(" ({n})"));
         let sockets = if config.tunnel.transport == TransportKind::Quic {

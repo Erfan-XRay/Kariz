@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{bail, Result};
+use kariz::config::SockoptConfig;
 use rusqlite::params;
 use serde::Deserialize;
 
@@ -310,6 +311,13 @@ fn derive(
         quic_obfs: of_entry.quic_obfs,
         max_conns_per_ip: users.max_conns_per_ip,
         udp_max_flows: users.udp_max_flows,
+        // The interface and the mark are the main entry server's own.
+        entry_sockopt: of_entry.sockopt.clone().map(|s| SockoptConfig {
+            interface: None,
+            mark: None,
+            ..s
+        }),
+        exit_sockopt: of_exit.sockopt.clone(),
         proxy_protocol: users.proxy_protocol,
         tls_cert,
         tls_key,
@@ -535,6 +543,27 @@ mod tests {
             (req.listen.as_str(), req.dial.as_str()),
             ("[::]:3081", "[2001:db8::5]:3081")
         );
+    }
+
+    #[test]
+    fn a_backup_leaves_the_main_entry_servers_interface_and_mark() {
+        let (mut entry, mut exit) = sides("reverse", "tcpmux", "0.0.0.0:3080", "1.2.3.4:3080");
+        let options = SockoptConfig {
+            mss: Some(1360),
+            interface: Some("eth1".into()),
+            mark: Some(7),
+            ..Default::default()
+        };
+        entry.sockopt = Some(options.clone());
+        exit.sockopt = Some(options.clone());
+        let (req, _) = derive(&body(3081), "fra", &entry, &exit, none);
+        let of_entry = req.entry_sockopt.unwrap();
+        assert_eq!(
+            (of_entry.mss, of_entry.interface, of_entry.mark),
+            (Some(1360), None, None)
+        );
+        // The exit is the same server.
+        assert_eq!(req.exit_sockopt, Some(options));
     }
 
     #[test]

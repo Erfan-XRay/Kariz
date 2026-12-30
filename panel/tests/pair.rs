@@ -185,6 +185,8 @@ async fn a_pair_is_made_edited_stopped_deleted_and_a_failure_leaves_nothing() {
         quic_obfs: false,
         max_conns_per_ip: None,
         udp_max_flows: None,
+        entry_sockopt: None,
+        exit_sockopt: None,
         proxy_protocol: None,
         forwards: vec![ForwardInfo {
             listen: format!("127.0.0.1:{front}"),
@@ -377,6 +379,8 @@ async fn a_tunnel_moves_to_another_server_and_a_move_that_fails_changes_nothing(
         quic_obfs: false,
         max_conns_per_ip: None,
         udp_max_flows: None,
+        entry_sockopt: None,
+        exit_sockopt: None,
         proxy_protocol: None,
         forwards: vec![ForwardInfo {
             listen: format!("127.0.0.1:{front}"),

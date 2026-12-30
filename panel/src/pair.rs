@@ -9,6 +9,8 @@ use std::time::Duration;
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 
+use kariz::config::SockoptConfig;
+
 use crate::config::random_hex;
 use crate::hub::Hub;
 use crate::manage::valid_name;
@@ -60,6 +62,12 @@ pub struct PairRequest {
     /// default of the entry side's version.
     #[serde(default)]
     pub udp_max_flows: Option<u32>,
+    /// Each side's `[tunnel.sockopt]` (interfaces and marks are a server's own). Ignored for
+    /// a transport that does not run over TCP.
+    #[serde(default)]
+    pub entry_sockopt: Option<SockoptConfig>,
+    #[serde(default)]
+    pub exit_sockopt: Option<SockoptConfig>,
     /// `v1` or `v2`: every TCP port of the tunnel starts its connections to the target with
     /// a PROXY header naming the user. Left out or `off`: none.
     #[serde(default)]
@@ -147,6 +155,7 @@ impl PairRequest {
             quic_obfs: self.sealed(),
             max_conns_per_ip: (role == "entry").then(|| self.per_ip_limit()).flatten(),
             udp_max_flows: (role == "entry").then(|| self.udp_flows()).flatten(),
+            sockopt: self.sockopt(role).cloned(),
             // Only the entry side has forward rules; the exit side needs nothing written.
             proxy_protocol: (role == "entry")
                 .then(|| self.proxy_version().map(str::to_owned))
@@ -274,6 +283,20 @@ impl PairRequest {
                 .is_some_and(|p| !crate::manage::lets_encrypt_path(p))
     }
 
+    /// The socket options to write on a side, if there are any and its transport has them.
+    fn sockopt(&self, role: &str) -> Option<&SockoptConfig> {
+        let side = if role == "entry" {
+            &self.entry_sockopt
+        } else {
+            &self.exit_sockopt
+        };
+        let over_tcp = matches!(
+            self.transport.as_str(),
+            "tcp" | "tcpmux" | "ws" | "wss" | "auto"
+        );
+        side.as_ref().filter(|s| over_tcp && !s.is_empty())
+    }
+
     /// The UDP flow limit to write on the entry side, if one was chosen.
     fn udp_flows(&self) -> Option<u32> {
         self.udp_max_flows.filter(|v| *v > 0)
@@ -312,6 +335,8 @@ impl PairRequest {
             || self.proxy_version().is_some()
             || self.udp_flows().is_some()
             || self.own_cert()
+            || self.sockopt("entry").is_some()
+            || self.sockopt("exit").is_some()
             || !self.paths().is_empty();
         if !anything_new {
             return Ok(());
@@ -381,6 +406,11 @@ impl PairRequest {
         {
             bail!("old_agent_paths:{id}:{version}");
         }
+        // An older agent refuses a spec with socket options; each side reads only its own.
+        let role = if id == self.entry { "entry" } else { "exit" };
+        if self.sockopt(role).is_some() && !release_at_least(version, SOCKOPT_SINCE) {
+            bail!("old_agent_sockopt:{id}:{version}");
+        }
         Ok(())
     }
 
@@ -419,6 +449,11 @@ impl PairRequest {
         if self.udp_flows().is_some_and(|v| v > 65536) {
             bail!("bad_udp_flows");
         }
+        for role in ["entry", "exit"] {
+            if self.sockopt(role).is_some_and(|s| s.validate().is_err()) {
+                bail!("bad_sockopt");
+            }
+        }
         self.validate_paths()
     }
 
@@ -449,6 +484,9 @@ impl PairRequest {
 
 /// The first release whose `auto` takes more than one address to dial.
 const PATHS_SINCE: &str = "3.0.0-beta.1";
+
+/// The first release whose agent writes `[tunnel.sockopt]`.
+const SOCKOPT_SINCE: &str = "3.1.0-beta.1";
 
 /// The first release with the native Paqet transport: raw TCP, its own encrypted KCP wire
 /// and `[tunnel.kcp]` tuning on both sides.
@@ -1758,6 +1796,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             forwards: Vec::new(),
             rotate: false,
@@ -1815,6 +1855,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             forwards: Vec::new(),
             rotate: false,
@@ -1876,6 +1918,8 @@ mod tests {
             quic_obfs: obfs,
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -1922,6 +1966,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: limit,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -2003,6 +2049,36 @@ mod tests {
     }
 
     #[test]
+    fn socket_options_go_to_their_own_side_and_need_the_release_that_writes_them() {
+        let req: PairRequest = serde_json::from_str(
+            r#"{"name":"t","entry":"a","exit":"b","mode":"reverse","transport":"tcpmux",
+                "listen":"0.0.0.0:3080","dial":"192.0.2.1:3080",
+                "entry_sockopt":{"mss":1360,"interface":"eth1"},"exit_sockopt":{}}"#,
+        )
+        .unwrap();
+        req.validate().unwrap();
+        let (entry, exit) = req.specs(None, None);
+        assert_eq!(entry.sockopt.unwrap().interface.as_deref(), Some("eth1"));
+        assert_eq!(exit.sockopt, None, "an empty table is none");
+        // Only the side that has them must know them.
+        let why = |v: &str| req.require_version("a", v).err().map(|e| e.to_string());
+        assert_eq!(why("3.0.2").as_deref(), Some("old_agent_sockopt:a:3.0.2"));
+        assert_eq!(why("3.1.0-beta.1"), None);
+        assert_eq!(why("3.1.0"), None);
+        assert!(req.require_version("b", "3.0.2").is_ok());
+        // Another transport gets none of it, wherever it runs.
+        let kcp = PairRequest {
+            transport: "kcp".into(),
+            ..req.clone()
+        };
+        assert_eq!(kcp.specs(None, None).0.sockopt, None);
+        assert!(kcp.require_version("a", "3.0.2").is_ok());
+        let mut bad = req.clone();
+        bad.entry_sockopt.as_mut().unwrap().mss = Some(10);
+        assert_eq!(bad.validate().unwrap_err().to_string(), "bad_sockopt");
+    }
+
+    #[test]
     fn the_udp_flow_limit_goes_to_the_entry_side_and_needs_the_release_that_writes_it() {
         let req = |flows: Option<u32>| PairRequest {
             name: "t".into(),
@@ -2023,6 +2099,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: None,
             udp_max_flows: flows,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -2106,6 +2184,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: proxy.map(str::to_owned),
             tls_cert: None,
             tls_key: None,
@@ -2167,6 +2247,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -2210,6 +2292,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: real
                 .then(|| "/etc/letsencrypt/live/kariz-panel-t-example-com/fullchain.pem".into()),
