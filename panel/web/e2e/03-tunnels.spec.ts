@@ -143,7 +143,10 @@ for (const transport of ["smart", "kcp", "quic"]) test(`a ${transport} tunnel ta
   await page.locator("#wz-port").fill(port);
   const rows = () => page.locator(".paths .arr-name > span:first-child").allInnerTexts();
   // Whatever the panel guessed goes: the test puts its own in.
-  while ((await rows()).length) await page.getByRole("button", { name: /^Remove / }).first().click();
+  for (let left = (await rows()).length; left > 0; left--) {
+    await page.locator('.paths [data-part="remove"]').first().click();
+    await expect.poll(async () => (await rows()).length).toBe(left - 1);
+  }
   const add = async (addr: string) => {
     await page.locator("#wz-path").fill(addr);
     await page.locator("#wz-path").press("Enter");
@@ -155,11 +158,11 @@ for (const transport of ["smart", "kcp", "quic"]) test(`a ${transport} tunnel ta
   await expect(page.getByText(/Not an IP or a domain/)).toBeVisible();
   await add("[2001:db8::5]");
   await add("example.com");
-  expect(await rows()).toEqual(["203.0.113.5", "2001:db8::5", "example.com"]);
+  await expect.poll(rows).toEqual(["203.0.113.5", "2001:db8::5", "example.com"]);
   // IPv6 first, with its button; the domain goes.
   await page.getByRole("button", { name: "Move 2001:db8::5 up" }).click();
   await page.getByRole("button", { name: "Remove example.com" }).click();
-  expect(await rows()).toEqual(["2001:db8::5", "203.0.113.5"]);
+  await expect.poll(rows).toEqual(["2001:db8::5", "203.0.113.5"]);
   await next(page);
   // The review: the listening side takes IPv6 too, the other one has both, in this order.
   const review = page.locator(".review");
