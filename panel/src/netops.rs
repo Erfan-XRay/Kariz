@@ -842,6 +842,8 @@ mod tests {
             quic_obfs: false,
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,

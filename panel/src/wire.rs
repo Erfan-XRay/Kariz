@@ -392,6 +392,10 @@ pub struct Spec {
     /// unknown field there without a word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_protocol: Option<String>,
+    /// This side's `[tunnel.sockopt]`: options for the tunnel's TCP connections. Left out:
+    /// the system's. Only an agent of 3.1.0-beta.1 or newer reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sockopt: Option<kariz::config::SockoptConfig>,
     #[serde(default)]
     pub forwards: Vec<ForwardInfo>,
 }

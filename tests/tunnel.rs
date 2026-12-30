@@ -393,6 +393,13 @@ impl Setup {
         if self.stream_window > 0 {
             options += &format!("stream_window = {}\n", self.stream_window);
         }
+        if self.first_dead {
+            // The connections come up one after another here, so all the flows of a test can
+            // be on the first: its queue has to hold their largest packets together (8 x 60
+            // KB), or some are dropped, as they should be.
+            options += "datagram_buffer = 1048576
+";
+        }
         if self.max_streams > 0 {
             options += &format!("max_streams = {}\n", self.max_streams);
         }

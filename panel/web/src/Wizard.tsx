@@ -15,6 +15,7 @@ import { EncryptionChoice, cipherOf, cipherReady } from "./EncryptionChoice";
 import { QuicObfs, obfsOf } from "./QuicObfs";
 import { KcpFields, emptyKcp, kcpSpecOf, kcpToSpec } from "./PaqetFields";
 import { PerIpLimit, perIpOf } from "./PerIpLimit";
+import { SockoptFields, emptySockopt, hasSockopt, sockoptBad, sockoptOf } from "./SockoptFields";
 import { UdpFlows, udpFlowsOf } from "./UdpFlows";
 import { ProxyProtocol, proxyOf } from "./ProxyProtocol";
 import type { ProxyChoice } from "./ProxyProtocol";
@@ -23,11 +24,12 @@ import { BenchPanel, benchLabel, isV6 } from "./Benchmark";
 import type { BenchChoice } from "./Benchmark";
 import { MUX_OPTIONAL, TRANSPORTS, hostPort, joinTransport, transportLabel, transportName } from "./transport";
 import { DATAGRAM, PortPresets } from "./PortPresets";
+import { BackupPorts, BackupReady, backupName, backupServers, backupSpot } from "./Backup";
 import { AddPath, Paths, onePathWhy, paqetPaths, pathsOf } from "./Paths";
 import { FIRST_TUNNEL_PORT, firstTunnelPort, freeTunnelPort, hostOf, portOf, portsInUse } from "./ports";
 
 export const PROFILES = ["balanced", "ultraspeed", "gaming"] as const;
-const NAME = /^[a-z0-9][a-z0-9-]{0,31}$/;
+export const NAME = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /** A tunnel name made from the names of its two servers ("tehran-1" and "fra" give "tehran-1-fra"), or "" when nothing usable is left. */
 export function suggestName(entry: string, exit: string): string {
@@ -151,6 +153,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const [target, setTarget] = useState("127.0.0.1");
   const [perIp, setPerIp] = useState("");
   const [udpFlows, setUdpFlows] = useState("");
+  const [sockopt, setSockopt] = useState(emptySockopt());
   const [proxy, setProxy] = useState<ProxyChoice>("off");
   const [pool, setPool] = useState<number | undefined>();
   const [check, setCheck] = useState<{ entry: CheckReply; exit: CheckReply } | null>(null);
@@ -158,6 +161,12 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const [error, setError] = useState("");
   const [opId, setOpId] = useState<string | null>(null);
   const op = useOp(opId);
+  // A backup server: a second entry to the same exit, made right after the tunnel itself.
+  const [adding, setAdding] = useState(false);
+  const [backup, setBackup] = useState("");
+  const [spareId, setSpareId] = useState<string | null>(null);
+  const [spareError, setSpareError] = useState("");
+  const spareOp = useOp(spareId);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setOn(true));
@@ -175,6 +184,12 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     for (let n = 2; takenNames.has(guess); n++) guess = `${base.slice(0, 31 - String(n).length)}-${n}`;
     setName(guess);
   }, [entry, exit, nameTouched]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A server that became the entry or the exit is not a backup for it any more.
+  useEffect(() => {
+    if (backup && (backup === entry || backup === exit)) setBackup("");
+  }, [backup, entry, exit]);
+  const spareChoices = entry && exit ? backupServers(servers, entry, exit) : [];
 
   /** Picks a side's server; the one that is on the other side now changes places with it. */
   const pick = (side: "entry" | "exit", id: string) => {
@@ -272,6 +287,8 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     quic_obfs: obfsOf(obfs, transport),
     max_conns_per_ip: perIpOf(perIp).value,
     udp_max_flows: protocol.includes("udp") ? udpFlowsOf(udpFlows).value : undefined,
+    entry_sockopt: sockoptOf(sockopt, "entry", transport),
+    exit_sockopt: sockoptOf(sockopt, "exit", transport),
     proxy_protocol: proxyOf(proxy, protocol),
     tls_cert: transport === "wss" && tls.mode !== "self" && tls.cert ? tls.cert : undefined,
     tls_key: transport === "wss" && tls.mode !== "self" && tls.key ? tls.key : undefined,
@@ -286,6 +303,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
       if (!name) return t("wz.nameEmpty");
       if (!NAME.test(name)) return t("wz.nameBad");
       if (takenNames.has(name)) return t("wz.nameTaken");
+      if (adding && !backup) return t("bs.needPick");
     }
     if (s === 1) {
       if (parsed.bad !== undefined) return parsed.bad ? t("wz.badPorts", { bit: parsed.bad }) : t("wz.portsEmpty");
@@ -302,12 +320,14 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
       if (muxToSpec(mux).bad) return t(`mux.${muxToSpec(mux).bad}`) + ": " + t("mux.badValue");
       const bad = transport === "paqet" ? kcpToSpec(kcp, profile).bad : undefined;
       if (bad) return t(`kcp.bad.${bad}`);
+      if (hasSockopt(transport) && sockoptBad(sockopt)) return t(`sockopt.bad.${sockoptBad(sockopt)}`);
     }
     return "";
   };
   const why = tried ? problem(step) : "";
   // The first step's error belongs to the servers or to the name.
-  const atName = step === 0 && !!why && !!entry && !!exit && entry !== exit;
+  const atBackup = step === 0 && !!why && why === t("bs.needPick");
+  const atName = step === 0 && !!why && !atBackup && !!entry && !!exit && entry !== exit;
   const addressOff = !netId && (!dialHost.trim() || (paqet && isV6(dialHost)));
 
   const go = async (to: number) => {
@@ -316,7 +336,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     for (let s = step; s < to; s++) {
       if (!problem(s)) continue;
       setTried(true);
-      if (s === 0 && entry && exit) requestAnimationFrame(() => document.getElementById("wz-name")?.focus());
+      if (s === 0 && entry && exit && problem(0) !== t("bs.needPick")) requestAnimationFrame(() => document.getElementById("wz-name")?.focus());
       if (s === 2 && (addressOff || !/^\d{1,5}$/.test(listenPort))) setWhere(true);
       if (s === step) return;
       to = s;
@@ -368,7 +388,20 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     }
   };
 
-  const running = !!opId && (!op || op.state === "running");
+  // The tunnel is up: its backup is next. Whatever comes of it, the tunnel stays.
+  const spare = backup ? backupSpot(request(), backup, servers) : null;
+  const mainUp = op?.state === "done";
+  useEffect(() => {
+    if (!mainUp || !spare || spareId || spareError) return;
+    api
+      .addBackup({ main: name, name: backupName(serverName(backup), serverName(exit), new Set([...takenNames, name])), entry: backup, dial: spare.host, port: +spare.port })
+      .then((r) => setSpareId(r.op))
+      .catch((e) => setSpareError(e instanceof ApiError ? opError(t, e.code, new Map(servers.map((x) => [x.id, x.name]))) : String(e)));
+  }, [mainUp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spareRuns = mainUp && !!backup && !spareError && (!spareOp || spareOp.state === "running");
+  const spareWhy = spareError || (spareOp?.state === "failed" ? opError(t, spareOp.error, new Map(servers.map((x) => [x.id, x.name]))) : "");
+
+  const running = !!opId && (!op || op.state === "running" || spareRuns);
   const labels = [t("wz.s1"), t("wz.s2"), t("wz.s3"), t("wz.s4")];
   const dir = lang === "fa" ? -1 : 1;
 
@@ -394,6 +427,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const muxSpec = muxToSpec(mux);
   const kcpSpec = kcpToSpec(kcp, profile);
   const kcpNote = transport === "paqet" && kcpSpec.spec ? t("kcp.custom") : t("kcp.fromProfile");
+  const sockoptSet = !!(sockoptOf(sockopt, "entry", transport) || sockoptOf(sockopt, "exit", transport));
   const selfSigned = transport === "wss" && tls.mode === "self";
   const plainTcp = transport === "tcp" && !muxOn;
   const udpPorts = protocol.includes("udp");
@@ -402,6 +436,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
       transport !== "quic" && pairOf(t("enc.title"), t(`enc.${enc}`)),
       transport === "quic" && obfs && "obfs",
       pairOf("mux", t(muxShown ? "mux.on" : "mux.off")),
+      sockoptSet && t("sockopt.title"),
     ],
     [],
   );
@@ -425,7 +460,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   );
 
   const err = why || error;
-  const done = op?.state === "done";
+  const done = mainUp && !spareRuns;
   const failed = op?.state === "failed";
   const address = netId ? (greAddr ? `${greAddr}:${listenPort}` : "") : paths.map((h) => hostPort(h, listenPort)).join(" → ");
   const settled = [!!entry && !!exit, step > 1 || (step === 1 && parsed.bad === undefined), step > 2].filter(Boolean).length;
@@ -483,7 +518,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                   <Picker label={t("wz.exit")} note={t("wz.exitNote")} servers={servers} value={exit} onPick={(id) => pick("exit", id)} />
                 </div>
                 {online.length < 2 && <p className="err small">{t("tun.needTwo")}</p>}
-                {why && !atName && (
+                {why && !atName && !atBackup && (
                   <p className="err small" role="alert">
                     {why}
                   </p>
@@ -518,6 +553,32 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                     )}
                   </div>
                 ) : null}
+                {spareChoices.length > 0 &&
+                  (adding ? (
+                    <div className="wz-backup">
+                      <Picker label={t("bs.pick")} note={t("bs.what", { exit: serverName(exit) })} servers={spareChoices} value={backup} onPick={setBackup} />
+                      {atBackup && <Wrong text={why} />}
+                      <button
+                        className="btn btn-quiet btn-sm"
+                        type="button"
+                        onClick={() => {
+                          setAdding(false);
+                          setBackup("");
+                        }}
+                      >
+                        <Icon name="x" size={16} />
+                        {t("bs.none")}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="wz-backup">
+                      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAdding(true)}>
+                        <Icon name="plus" size={18} />
+                        {t("bs.add")}
+                      </button>
+                      <span className="help">{t("bs.sub")}</span>
+                    </div>
+                  ))}
               </>
             )}
 
@@ -817,6 +878,11 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                       <MuxFields value={mux} onChange={setMux} profile={profile} transport={transport} />
                     </More>
                   )}
+                {hasSockopt(transport) && (
+                  <More title={t("sockopt.title")} note={t(sockoptSet ? "sockopt.set" : "sockopt.unset")} show={!!why && !!sockoptBad(sockopt)}>
+                    <SockoptFields value={sockopt} onChange={setSockopt} transport={transport} entryName={serverName(entry)} exitName={serverName(exit)} />
+                  </More>
+                )}
                   {paqet && (
                     <More title={t("kcp.title")} note={kcpNote} show={!!why && !!kcpSpec.bad}>
                       <KcpFields value={kcp} onChange={setKcp} profile={profile} />
@@ -842,6 +908,15 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                       <dd>{serverName(entry)}</dd>
                       <dt>{t("wz.exit")}</dt>
                       <dd>{serverName(exit)}</dd>
+                      {spare && (
+                        <>
+                          <dt>{t("bs.title")}</dt>
+                          <dd>
+                            {serverName(backup)}
+                            <BackupPorts main={request()} acceptor={spare.acceptor?.name ?? ""} port={spare.port} entry={serverName(backup)} />
+                          </dd>
+                        </>
+                      )}
                     </Part>
                     <Part title={t("wz.s2")} onEdit={() => void go(1)}>
                       <dt>{t("wz.ports")}</dt>
@@ -910,8 +985,20 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                     )}
                   </div>
                 )}
-                <Checklist op={op} />
-                {done && <p className="ok small">{t("tun.done")}</p>}
+                {!(mainUp && !!backup) && <Checklist op={op} />}
+                {mainUp && !!backup && (
+                  <>
+                    <h4 className="wz-part">{t("bs.making", { server: serverName(backup) })}</h4>
+                    <Checklist op={spareOp} />
+                    {spareWhy && (
+                      <p className="err small" role="alert">
+                        {t("bs.failed", { why: spareWhy })}
+                      </p>
+                    )}
+                    {spareOp?.state === "done" && <BackupReady server={servers.find((s) => s.id === backup)!} />}
+                  </>
+                )}
+                {done && !spareWhy && <p className="ok small">{t("tun.done")}</p>}
                 {op?.state === "failed" && (
                   <div>
                     <p className="err small">{t("tun.failed", { why: opError(t, op.error, new Map(servers.map((x) => [x.id, x.name]))) })}</p>
@@ -940,6 +1027,12 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                 </dd>
                 <dt>{t("wz.who")}</dt>
                 <dd>{route ? t("wz.whoDials", { a: serverName(dialer), b: serverName(acceptor) }) : "—"}</dd>
+                {backup && (
+                  <>
+                    <dt>{t("bs.title")}</dt>
+                    <dd>{serverName(backup)}</dd>
+                  </>
+                )}
               </dl>
             </aside>
           )}
@@ -1091,7 +1184,7 @@ function Sketch({ entry, exit, level }: { entry: string; exit: string; level: nu
   );
 }
 
-function Picker({ label, note, servers, value, onPick }: { label: string; note: string; servers: ServerInfo[]; value: string; onPick: (id: string) => void }) {
+export function Picker({ label, note, servers, value, onPick }: { label: string; note: string; servers: ServerInfo[]; value: string; onPick: (id: string) => void }) {
   const { t } = useApp();
   return (
     <div className="field">
