@@ -88,9 +88,10 @@ token = "$token"
 [tunnel.sockopt]
 $2
 TOML
-    in_exit "$BIN" run -c "$WORK/exit.toml" >"$WORK/exit.log" 2>&1 &
+    # Not through in_exit: "$!" would be a subshell's, and stop would leave kariz running.
+    ip netns exec "$EXIT" "$BIN" run -c "$WORK/exit.toml" >"$WORK/exit.log" 2>&1 &
     PIDS=("$!")
-    in_entry "$BIN" run -c "$WORK/entry.toml" >"$WORK/entry.log" 2>&1 &
+    ip netns exec "$ENTRY" "$BIN" run -c "$WORK/entry.toml" >"$WORK/entry.log" 2>&1 &
     PIDS+=("$!")
     sleep 2
 }
@@ -146,14 +147,14 @@ stop
 echo "== congestion control and user timeout are on the live connections"
 start $'congestion = "reno"\nuser_timeout_secs = 20' 'congestion = "cubic"'
 fetch || fail "no download"
-in_entry ss -tin "dport = :$PORT" | grep -qw reno || fail "the entry is not on reno"
-in_exit ss -tin "sport = :$PORT" | grep -qw cubic || fail "the exit is not on cubic"
+in_entry ss -tin "dport = :$PORT" | grep -w reno >/dev/null || fail "the entry is not on reno"
+in_exit ss -tin "sport = :$PORT" | grep -w cubic >/dev/null || fail "the exit is not on cubic"
 stop
 
 echo "== what the kernel refuses is said"
 start 'interface = "nope0"' ""
 if fetch; then fail "a tunnel on an interface that is not there"; fi
 grep -q 'interface = "nope0"' "$WORK/entry.log" || fail "the log does not name the interface"
-in_entry "$BIN" check -c "$WORK/entry.toml" | grep -q 'nope0' || fail "check does not name it"
+in_entry "$BIN" check -c "$WORK/entry.toml" | grep 'warning.*nope0' >/dev/null || fail "check does not name it"
 stop
 echo "OK"
