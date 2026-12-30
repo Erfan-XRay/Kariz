@@ -360,8 +360,8 @@ hours. Both servers need this release (`POST /api/bench`, `GET /api/bench?id=`,
   level or text, with *Follow*. The *Events* tab lists a server going offline or back, a tunnel
   losing its connection or getting it back.
 - **Speed test:** on a tunnel's page. The entry server measures download, upload and UDP
-  through the tunnel ([Speed test](speedtest.md)); it uses the tunnel for the
-  seconds you choose.
+  through the tunnel ([Speed test](speedtest.md)); it fills the tunnel for about
+  40 seconds.
 - **Settings:** the password, one-time login links, the sessions (each device, its address,
   when it was last used, and *Revoke*), the backup, and the appearance.
 

@@ -153,8 +153,8 @@ Open the tunnel, then:
 - **Backup server:** a second entry server to the same exit, always connected, for when the first one
   goes away. Give your users both addresses ([details](panel.md#a-backup-server)).
 - **Start, stop, restart:** stopping also keeps it stopped at boot.
-- **Speed test:** measures download, upload, latency under load and UDP through the tunnel, for
-  the seconds you choose.
+- **Speed test:** finds the most download and upload the tunnel carries, with latency under load
+  and UDP, in about 40 seconds.
 - **New token:** replaces the secret on both sides.
 - **Auto restart:** restarts the tunnel by itself, every so many minutes, hours or days or every
   day at a time. The same on a server's card restarts all its running tunnels
