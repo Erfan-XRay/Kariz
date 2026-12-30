@@ -543,6 +543,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
             <legend>{t("te.ports")}</legend>
             <p className="muted small">{t("wz.lead4")}</p>
             <div className="field wz-narrow">
+              {(tunnel.backupOf || tunnel.backup) && <p className="help">{t(tunnel.backupOf ? "bs.editBackup" : "bs.editMain", { name: tunnel.backupOf ?? tunnel.backup ?? "" })}</p>}
               <label htmlFor="te-ports">{t("wz.ports")}</label>
               <input className="text mono" id="te-ports" dir="ltr" value={ports} placeholder="443, 8080-8090" onChange={(e) => setPorts(e.target.value)} />
               <span className="help">{t("wz.portsHelp")}</span>

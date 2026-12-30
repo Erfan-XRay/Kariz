@@ -706,6 +706,13 @@ impl Ops {
             .any(|o| o.kind == kind && o.state == "running")
     }
 
+    /// Whether an operation on tunnel `name` is running.
+    fn is_busy(&self, name: &str) -> bool {
+        self.lock()
+            .iter()
+            .any(|o| o.name == name && o.state == "running")
+    }
+
     pub fn get(&self, id: &str) -> Option<Op> {
         self.lock().iter().find(|o| o.id == id).cloned()
     }
@@ -725,6 +732,11 @@ fn place(hub: &Hub, name: &str) -> Result<Placement> {
         }
     }
     Ok(Placement { sides })
+}
+
+/// The servers a tunnel is on, each with its side of it.
+pub(crate) fn sides(hub: &Hub, name: &str) -> Result<Vec<(String, TunnelInfo)>> {
+    Ok(place(hub, name)?.sides)
 }
 
 fn fail_text(reply: &Ack) -> String {
@@ -870,10 +882,25 @@ pub fn create(hub: &Arc<Hub>, req: PairRequest) -> Result<String> {
 }
 
 /// [`create`] with a `paqet` tunnel's KCP tuning.
-pub fn create_with_kcp(
+pub fn create_with_kcp(hub: &Arc<Hub>, req: PairRequest, kcp: Option<KcpSpec>) -> Result<String> {
+    create_as(hub, req, kcp, None)
+}
+
+/// Starts making a tunnel that is the backup of tunnel `main` (`crate::standby`).
+pub(crate) fn create_backup(
+    hub: &Arc<Hub>,
+    req: PairRequest,
+    kcp: Option<KcpSpec>,
+    main: String,
+) -> Result<String> {
+    create_as(hub, req, kcp, Some(main))
+}
+
+fn create_as(
     hub: &Arc<Hub>,
     mut req: PairRequest,
     kcp: Option<KcpSpec>,
+    main: Option<String>,
 ) -> Result<String> {
     req.validate()?;
     validate_kcp(&req.transport, kcp.as_ref())?;
@@ -885,7 +912,20 @@ pub fn create_with_kcp(
     tokio::spawn(async move {
         // A link made for this tunnel goes again if the tunnel cannot be made.
         let mut made_link = None;
-        let outcome = run_create(&hub, &op, &req, kcp.as_ref(), &mut made_link).await;
+        let mut outcome = run_create(&hub, &op, &req, kcp.as_ref(), &mut made_link).await;
+        // Its main tunnel may have got another backup, or gone, in the meantime.
+        if let (Ok(()), Some(main)) = (&outcome, &main) {
+            let there = sides(&hub, main).is_ok_and(|s| !s.is_empty());
+            let linked = if there {
+                crate::standby::link(&hub.db, &req.name, main).map_err(|e| format!("{e:#}"))
+            } else {
+                Err("no_such_tunnel".to_owned())
+            };
+            if let Err(e) = linked {
+                let undone = undo(&hub, &req.acceptor_first(), &req.name).await;
+                outcome = Err((e, undone));
+            }
+        }
         match outcome {
             Ok(()) => hub.ops.finish(&op, None, None),
             Err((error, undone)) => {
@@ -1102,6 +1142,15 @@ pub fn edit_with_kcp(hub: &Arc<Hub>, mut req: PairRequest, kcp: Option<KcpSpec>)
     req.fit_paqet_listen(hub)?;
     let old = place(hub, &req.name)?.sides;
     let (_, moved) = moves(&old, &req);
+    // A tunnel and its backup on one entry server would fall together.
+    if let Some(other) = crate::standby::backup_of(&hub.db, &req.name)
+        .or_else(|| crate::standby::main_of(&hub.db, &req.name))
+    {
+        let clash = |(s, t): &(String, TunnelInfo)| s == &req.entry && t.role == "entry";
+        if moved && place(hub, &other)?.sides.iter().any(clash) {
+            bail!("backup_same_entry");
+        }
+    }
     if moved {
         for server in [&req.entry, &req.exit] {
             if !hub.is_online(server) {
@@ -1125,7 +1174,12 @@ pub fn edit_with_kcp(hub: &Arc<Hub>, mut req: PairRequest, kcp: Option<KcpSpec>)
         // A link made for this edit goes again if the edit cannot be made.
         let mut made_link = None;
         match run_edit(&hub, &op, &req, kcp.as_ref(), &mut made_link).await {
-            Ok(()) => hub.ops.finish(&op, None, None),
+            Ok(()) => {
+                // Its backup gets the same user ports. If that does not work the edit still
+                // stands: the step says so, and the tunnel's page can do it again.
+                let _ = crate::standby::follow(&hub, &op, &req.name).await;
+                hub.ops.finish(&op, None, None);
+            }
             Err((error, undone)) => {
                 if let Some(link) = made_link {
                     let _ = crate::netops::tear_down(&hub, &link).await;
@@ -1317,6 +1371,32 @@ async fn restore(
     all
 }
 
+/// Writes `new` over `old`, one side of a tunnel on `server` whose other side stays as it
+/// is (its token too), and restarts it; if that does not work, `old` is put back.
+pub(crate) async fn rewrite(hub: &Hub, server: &str, old: Spec, new: Spec) -> Result<(), String> {
+    let name = new.name.clone();
+    let check = Request::TunnelCheck { spec: new.clone() };
+    match hub.ask_as::<CheckReply>(server, &check).await {
+        Ok(c) if c.ok => {}
+        Ok(c) => return Err(describe(&c)),
+        Err(e) => return Err(format!("{e:#}")),
+    }
+    // A tunnel that was stopped stays stopped.
+    let running = sides(hub, &name)
+        .ok()
+        .and_then(|all| all.into_iter().find(|(s, _)| s == server))
+        .map_or(true, |(_, t)| t.active != Some(false));
+    put(hub, server, new).await?;
+    if running {
+        if let Err(e) = ctl(hub, server, &name, "restart").await {
+            let _ = put(hub, server, old).await;
+            let _ = ctl(hub, server, &name, "restart").await;
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
 async fn expect_ack(hub: &Hub, server: &str, request: &Request) -> Result<(), String> {
     let r: Ack = hub
         .ask_as(server, request)
@@ -1403,7 +1483,7 @@ async fn run_control(hub: &Hub, op: &str, name: &str, action: &str) -> Result<()
     Ok(())
 }
 
-/// Stops and removes both sides.
+/// Stops and removes both sides, and the tunnel's backup if it has one.
 pub fn delete(hub: &Arc<Hub>, name: &str) -> Result<String> {
     if !valid_name(name) {
         bail!("bad_name");
@@ -1412,15 +1492,27 @@ pub fn delete(hub: &Arc<Hub>, name: &str) -> Result<String> {
     let hub = hub.clone();
     let (op, name) = (id.clone(), name.to_owned());
     tokio::spawn(async move {
-        let error = run_delete(&hub, &op, &name).await.err();
+        let backup = crate::standby::backup_of(&hub.db, &name);
+        let mut error = run_delete(&hub, &op, "look", &name).await.err();
+        if let (None, Some(backup)) = (&error, backup) {
+            error = if hub.ops.is_busy(&backup) {
+                Some("busy".into())
+            } else {
+                // One that is not there any more is gone, which is what was asked for.
+                run_delete(&hub, &op, "look_backup", &backup)
+                    .await
+                    .err()
+                    .filter(|e| e != "no_such_tunnel")
+            };
+        }
         hub.ops.finish(&op, error, None);
     });
     Ok(id)
 }
 
-async fn run_delete(hub: &Hub, op: &str, name: &str) -> Result<(), String> {
+async fn run_delete(hub: &Hub, op: &str, look: &str, name: &str) -> Result<(), String> {
     let ops = &hub.ops;
-    ops.run(op, "look");
+    ops.run(op, look);
     let mut sides = match place(hub, name) {
         Ok(p) if !p.sides.is_empty() => ordered(&p),
         Ok(_) => {
@@ -1472,6 +1564,7 @@ async fn run_delete(hub: &Hub, op: &str, name: &str) -> Result<(), String> {
             tracing::warn!(error = %e, tunnel = name, "could not remove the usage of a deleted tunnel");
         }
         let _ = crate::tunnel_meta::forget(&hub.db, name);
+        let _ = crate::standby::forget(&hub.db, name);
     }
     failed.map_or(Ok(()), Err)
 }
