@@ -129,15 +129,16 @@ test("the wizard asks for UDP clients per port only when the tunnel forwards UDP
   await page.keyboard.press("Escape");
 });
 
-test("a smart tunnel takes several addresses and keeps the order they are put in", async ({ page }) => {
+for (const transport of ["smart", "kcp"]) test(`a ${transport} tunnel takes several addresses and keeps the order they are put in`, async ({ page }) => {
   await signIn(page);
   await goTo(page, "tunnels");
-  await pickServers(page, "smart-check");
+  await pickServers(page, `${transport}-check`);
   await next(page);
   await page.locator("#wz-ports").fill("4433");
   await next(page);
-  await page.getByRole("button", { name: "smart", exact: true }).click();
+  await page.getByRole("button", { name: transport, exact: true }).click();
   await openAddress(page);
+  await page.getByRole("button", { name: "Add a backup address" }).click();
   const port = String(await freePort());
   await page.locator("#wz-port").fill(port);
   const rows = () => page.locator(".paths .arr-name > span:first-child").allInnerTexts();

@@ -15,7 +15,7 @@
 //! A tunnel can also be connected and still let no one through: every stream taken, or
 //! the target down. The entry side's health probe finds that ([`ProbeStatus`]); a few
 //! failed probes in a row are told like a tunnel going down. A tunnel whose streams are
-//! nearly all taken is told about once, before it gets there. An `auto` tunnel that has
+//! nearly all taken is told about once, before it gets there. A tunnel that has
 //! moved to another transport or address, and stayed there, is told about too.
 //!
 //! No clock and no network in here: `step` is given the time, so it is tested directly.
@@ -37,7 +37,7 @@ pub const STARTUP_GRACE: i64 = 60;
 /// Failed health probes in a row (15 s apart) before a tunnel counts as letting no one
 /// through.
 const BLOCKED_AFTER: u32 = 3;
-/// How long an `auto` tunnel has to stay on another transport or address before that is
+/// How long a tunnel has to stay on another transport or address before that is
 /// told about.
 const MOVED_AFTER: i64 = 30;
 /// Share of the streams in use, in tenths, at which a tunnel is told to be nearly full,
@@ -110,7 +110,7 @@ pub enum Notice {
         name: String,
         blocked_secs: i64,
     },
-    /// An `auto` tunnel uses another transport or another address of the other server now.
+    /// A tunnel uses another transport or another address of the other server now.
     TunnelMoved {
         name: String,
         from: Way,
@@ -148,7 +148,7 @@ pub enum Backup {
     Of(String),
 }
 
-/// What an `auto` tunnel's connections use: the transport, and the address they go to (not
+/// What a tunnel's connections use: the transport, and the address they go to (not
 /// known from an older dialing side).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Way {
@@ -164,7 +164,7 @@ impl Way {
     }
 }
 
-/// The way an `auto` tunnel is known to use, and another one it has been seen on since.
+/// The way a tunnel is known to use, and another one it has been seen on since.
 #[derive(Debug)]
 struct Route {
     /// The server that dials and the addresses it has: when they change the tunnel was
@@ -208,7 +208,7 @@ pub struct Alerter {
     busy: HashSet<String>,
     /// Nearly full tunnels found by the last look, to be told.
     busy_due: Vec<Notice>,
-    /// The way each connected `auto` tunnel uses.
+    /// The way each connected tunnel that has several uses.
     routes: HashMap<String, Route>,
     /// When each subject was last announced down.
     announced: HashMap<String, VecDeque<i64>>,
@@ -625,11 +625,12 @@ impl Alerter {
         self.busy.retain(|k| present.contains(k.as_str()));
     }
 
-    /// The transport and address of each `auto` tunnel, as its dialing side says (that is the
+    /// The transport and address of each tunnel that has several ways (`auto`, or more than
+    /// one address), as its dialing side says (that is the
     /// side that chooses). While it moves its connections use both: that is no way of its own.
     fn look_at_routes(&mut self, views: &[ServerView], now: i64) {
         for s in views.iter().filter(|s| s.online) {
-            for t in s.tunnels.iter().filter(|t| t.info.transport == "auto") {
+            for t in s.tunnels.iter().filter(|t| has_ways(&t.info)) {
                 let (Some(remote), Some(peer)) = (
                     &t.info.remote,
                     (t.info.status.as_ref())
@@ -667,14 +668,14 @@ impl Alerter {
                 }
             }
         }
-        // One that is gone, or is not `auto` any more.
-        let autos: HashSet<&str> = views
+        // One that is gone, or has one way now.
+        let several: HashSet<&str> = views
             .iter()
             .flat_map(|s| &s.tunnels)
-            .filter(|t| t.info.transport == "auto")
+            .filter(|t| has_ways(&t.info))
             .map(|t| t.info.name.as_str())
             .collect();
-        self.routes.retain(|k, _| autos.contains(k.as_str()));
+        self.routes.retain(|k, _| several.contains(k.as_str()));
     }
 
     /// The tunnels that have been on another way for [`MOVED_AFTER`]. One that moves again
@@ -711,6 +712,11 @@ impl Alerter {
         self.unstable.remove(subject);
         Flap::Send
     }
+}
+
+/// Whether a tunnel's dialing side has more than one way to go.
+fn has_ways(t: &crate::wire::TunnelInfo) -> bool {
+    t.transport == "auto" || !t.fallback_remotes.is_empty()
 }
 
 fn subject(is_server: bool, key: &str) -> String {
@@ -1246,6 +1252,24 @@ mod tests {
         peer.transport = Some(transport.into());
         peer.remote = Some(remote.into());
         t
+    }
+
+    #[test]
+    fn a_tunnel_of_one_transport_that_moved_to_another_address_is_told() {
+        let mut a = settled();
+        let at = |remote: &str| {
+            let mut t = auto("kcp", remote, "1.1.1.1:1");
+            t.info.transport = "kcp".into();
+            t.info.fallback_remotes = vec!["2.2.2.2:1".into()];
+            [server("b", true, vec![t])]
+        };
+        assert!(a.step(&at("1.1.1.1:1"), 0, R).is_empty());
+        assert!(a.step(&at("2.2.2.2:1"), 10, R).is_empty());
+        let told = a.step(&at("2.2.2.2:1"), 50, R);
+        assert!(
+            matches!(&told[..], [Notice::TunnelMoved { to, .. }] if to.remote.as_deref() == Some("2.2.2.2:1")),
+            "{told:?}"
+        );
     }
 
     #[test]

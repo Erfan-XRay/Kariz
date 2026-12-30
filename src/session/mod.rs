@@ -23,7 +23,7 @@ use quic::{QuicSession, QuicStream};
 pub use crate::mux::ResetReason;
 pub use manager::{is_full, maintain, SessionPool};
 
-/// The way a session of an `auto` tunnel took.
+/// The way a session took, of a tunnel that has several (`auto`, or several addresses).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Via {
     pub transport: &'static str,
@@ -56,7 +56,7 @@ impl Session {
         }
     }
 
-    /// The way an `auto` tunnel's session took; `None` for the other tunnels.
+    /// The way the session of a tunnel with several took; `None` for the other tunnels.
     pub fn via(&self) -> Option<&Via> {
         match self {
             Self::Kmux(s) => s.via(),
