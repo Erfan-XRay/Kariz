@@ -60,7 +60,15 @@ impl Session {
     pub fn via(&self) -> Option<&Via> {
         match self {
             Self::Kmux(s) => s.via(),
-            Self::Quic(_) => None,
+            Self::Quic(s) => s.via(),
+        }
+    }
+
+    /// Notes which way this session took (once; later calls change nothing).
+    pub fn set_via(&self, via: Via) {
+        match self {
+            Self::Kmux(s) => s.set_via(via),
+            Self::Quic(s) => s.set_via(via),
         }
     }
 
@@ -138,7 +146,7 @@ impl Session {
     pub fn closed_locally(&self) -> bool {
         match self {
             Self::Kmux(s) => s.closed_locally(),
-            Self::Quic(_) => false,
+            Self::Quic(s) => s.closed_locally(),
         }
     }
 

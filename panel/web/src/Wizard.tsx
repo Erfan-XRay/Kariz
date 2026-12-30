@@ -13,6 +13,7 @@ import { MuxFields, MuxToggle, emptyMux, muxSpecOf, muxToSpec } from "./MuxField
 import { TlsChoice, emptyTls, tlsReady } from "./TlsChoice";
 import { EncryptionChoice, cipherOf, cipherReady } from "./EncryptionChoice";
 import { QuicObfs, obfsOf } from "./QuicObfs";
+import { SMART_NEW, SmartQuic, smartOf, tooOldForQuic } from "./SmartQuic";
 import { KcpFields, emptyKcp, kcpSpecOf, kcpToSpec } from "./PaqetFields";
 import { PerIpLimit, perIpOf } from "./PerIpLimit";
 import { UdpFlows, udpFlowsOf } from "./UdpFlows";
@@ -142,6 +143,10 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const [encAck, setEncAck] = useState(false);
   // Sealed QUIC (obfs) is on unless it is turned off: it is what makes QUIC work where it is filtered.
   const [obfs, setObfs] = useState(true);
+  // The transports of a smart tunnel: QUIC as well, unless one of the two servers does not know it there.
+  const [kinds, setKinds] = useState(SMART_NEW);
+  const oldForQuic = tooOldForQuic(servers, [entry, exit]);
+  const smartKinds = oldForQuic.length ? kinds.filter((k) => k !== "quic") : kinds;
   // The server whose address was typed: it is not guessed again until another server accepts the connections.
   const [dialFor, setDialFor] = useState("");
   // The address and port are filled in, and shown as one line until they are to be changed.
@@ -270,6 +275,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
     kcp: kcpSpecOf(kcp, transport, profile),
     encryption: cipherOf(enc, transport),
     quic_obfs: obfsOf(obfs, transport),
+    auto_transports: smartOf(smartKinds, transport),
     max_conns_per_ip: perIpOf(perIp).value,
     udp_max_flows: protocol.includes("udp") ? udpFlowsOf(udpFlows).value : undefined,
     proxy_protocol: proxyOf(proxy, protocol),
@@ -811,6 +817,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                   )}
                   <EncryptionChoice value={enc} onChange={setEnc} transport={transport} ack={encAck} onAck={setEncAck} />
                   {transport === "quic" && <QuicObfs value={obfs} onChange={setObfs} />}
+                  {transport === "auto" && <SmartQuic value={smartKinds} onChange={setKinds} old={oldForQuic} port={listenPort} />}
                   <MuxToggle transport={transport} value={muxOn} onChange={setMuxOn} />
                   {muxShown && (
                     <More title={t("mux.title")} note={muxSpec.spec ? t("mux.custom") : t("mux.fromProfile")} show={!!muxSpec.bad}>
@@ -1021,7 +1028,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
           <span className="help">{t("wz.portMoved", { first: String(firstTunnelPort(transport)), server, port: suggestedPort })}</span>
         )}
         {transport === "auto" ? (
-          <span className="help">{t("wz.autoPorts", { server, tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>
+          <span className="help">{t(smartKinds.includes("quic") ? "wz.autoPortsQuic" : "wz.autoPorts", { server, tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>
         ) : (
           !netId && <span className="help">{t(udp ? "wz.openUdp" : "wz.openTcp", { server, port: listenPort })}</span>
         )}

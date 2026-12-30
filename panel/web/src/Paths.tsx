@@ -11,8 +11,8 @@ import { Icon } from "./ui";
 /** The most addresses a tunnel tries (the core's `remote` and three more). */
 export const MAX_PATHS = 4;
 
-/** Why a tunnel can have one address only (a text's key), or "" when it can have more: QUIC and tunnels without mux cannot. */
-export const onePathWhy = (transport: string, mux: boolean): string => (transport === "quic" ? "paths.quic" : !mux && MUX_OPTIONAL.includes(transport) ? "paths.needMux" : "");
+/** Why a tunnel can have one address only (a text's key), or "" when it can have more: tunnels without mux cannot. */
+export const onePathWhy = (transport: string, mux: boolean): string => (!mux && MUX_OPTIONAL.includes(transport) ? "paths.needMux" : "");
 
 /** The addresses that Paqet can dial: not IPv6 ones, and not those of a private network. */
 export const paqetPaths = (hosts: string[], links: Link[]): string[] => hosts.filter((h) => !isV6(h) && !linkWithAddress(links, h));

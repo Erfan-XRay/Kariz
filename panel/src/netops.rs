@@ -840,6 +840,7 @@ mod tests {
             mux: None,
             encryption: None,
             quic_obfs: false,
+            auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
             proxy_protocol: None,

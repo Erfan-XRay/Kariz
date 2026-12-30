@@ -129,7 +129,7 @@ test("the wizard asks for UDP clients per port only when the tunnel forwards UDP
   await page.keyboard.press("Escape");
 });
 
-for (const transport of ["smart", "kcp"]) test(`a ${transport} tunnel takes several addresses and keeps the order they are put in`, async ({ page }) => {
+for (const transport of ["smart", "kcp", "quic"]) test(`a ${transport} tunnel takes several addresses and keeps the order they are put in`, async ({ page }) => {
   await signIn(page);
   await goTo(page, "tunnels");
   await pickServers(page, `${transport}-check`);

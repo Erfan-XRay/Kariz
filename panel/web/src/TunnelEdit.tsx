@@ -10,6 +10,7 @@ import { MuxFields, MuxToggle, muxFromSpec, muxSpecOf, muxToSpec } from "./MuxFi
 import { TlsChoice, emptyTls, isLetsEncrypt, tlsReady } from "./TlsChoice";
 import { EncryptionChoice, cipherOf, cipherReady } from "./EncryptionChoice";
 import { QuicObfs, obfsOf } from "./QuicObfs";
+import { SMART_NEW, SmartQuic, smartOf, tooOldForQuic } from "./SmartQuic";
 import { KcpFields, emptyKcp, kcpFromSpec, kcpSpecOf, kcpToSpec } from "./PaqetFields";
 import { PerIpLimit, perIpOf } from "./PerIpLimit";
 import { PortPresets } from "./PortPresets";
@@ -82,6 +83,9 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
   const [enc, setEnc] = useState("auto");
   const [encAck, setEncAck] = useState(false);
   const [obfs, setObfs] = useState(false);
+  // The transports of a smart tunnel. One that is smart already keeps what it has; one that becomes smart
+  // starts like a new one.
+  const [kinds, setKinds] = useState<string[]>([]);
   const [perIp, setPerIp] = useState("");
   const [udpFlows, setUdpFlows] = useState("");
   const [proxy, setProxy] = useState<ProxyChoice>("off");
@@ -160,6 +164,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
         setKcp(kcpFromSpec(a.kcp ?? b.kcp));
         setEnc(a.encryption ?? "auto");
         setObfs(!!(a.quic_obfs ?? b.quic_obfs));
+        setKinds(split.transport === "auto" ? (a.auto_transports ?? b.auto_transports ?? []) : SMART_NEW);
         setPerIp(String(a.max_conns_per_ip ?? b.max_conns_per_ip ?? ""));
         setUdpFlows(String(a.udp_max_flows ?? b.udp_max_flows ?? ""));
         setProxy(proxyFromSpec(a.proxy_protocol ?? b.proxy_protocol));
@@ -233,6 +238,8 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
   // A side left on an offline server cannot be saved: it has to move.
   const stuck = away.filter((id) => id === entry || id === exit);
 
+  const oldForQuic = tooOldForQuic(servers, [entry, exit]);
+  const smartKinds = oldForQuic.length ? kinds.filter((k) => k !== "quic") : kinds;
   const onePath = onePathWhy(transport, muxOn);
   const more = transport === "paqet" ? paqetPaths(others, links) : others;
   const listed = !onePath && !netId && (listing || more.length > 0);
@@ -272,6 +279,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
     kcp: kcpSpecOf(kcp, transport, profile),
     encryption: cipherOf(enc, transport),
     quic_obfs: obfsOf(obfs, transport),
+    auto_transports: smartOf(smartKinds, transport),
     max_conns_per_ip: perIpOf(perIp).value,
     udp_max_flows: protocol.includes("udp") ? udpFlowsOf(udpFlows).value : undefined,
     proxy_protocol: proxyOf(proxy, protocol),
@@ -505,7 +513,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
               <div className="field">
                 <label htmlFor="te-port">{t("wz.port", { server: serverName(acceptor) })}</label>
                 <input className="text mono" id="te-port" dir="ltr" inputMode="numeric" value={listenPort} onChange={(e) => setListenPort(e.target.value.trim())} />
-                {transport === "auto" && <span className="help">{t("wz.autoPorts", { server: serverName(acceptor), tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>}
+                {transport === "auto" && <span className="help">{t(smartKinds.includes("quic") ? "wz.autoPortsQuic" : "wz.autoPorts", { server: serverName(acceptor), tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>}
                 {transport !== "auto" && !netId && <span className="help">{t(transport === "quic" || transport === "kcp" ? "wz.openUdp" : "wz.openTcp", { server: serverName(acceptor), port: listenPort })}</span>}
               </div>
               {!listed && (
@@ -550,7 +558,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
 
           <fieldset className="card edit-sec" disabled={locked}>
             <legend>{t("te.ports")}</legend>
-            <p className="muted small">{t("wz.lead4")}</p>
+            <p className="muted small">{t("wz.lead4", { entry: serverName(entry), exit: serverName(exit) })}</p>
             <div className="field wz-narrow">
               <label htmlFor="te-ports">{t("wz.ports")}</label>
               <input className="text mono" id="te-ports" dir="ltr" value={ports} placeholder="443, 8080-8090" onChange={(e) => setPorts(e.target.value)} />
@@ -597,6 +605,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
                 <h4 className="more-h">{t("te.how")}</h4>
                 <EncryptionChoice value={enc} onChange={setEnc} transport={transport} ack={encAck} onAck={setEncAck} />
                 {transport === "quic" && <QuicObfs value={obfs} onChange={setObfs} />}
+                {transport === "auto" && <SmartQuic value={smartKinds} onChange={setKinds} old={oldForQuic} port={listenPort} />}
                 <MuxToggle transport={transport} value={muxOn} onChange={setMuxOn} />
                 {(muxOn || !MUX_OPTIONAL.includes(transport)) && (
                   <More title={t("mux.title")} note={muxSpec.spec ? t("mux.custom") : t("mux.fromProfile")} show={!!muxSpec.bad}>

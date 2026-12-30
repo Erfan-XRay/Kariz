@@ -35,6 +35,18 @@ export function reverseOk(host: string, port: string): boolean {
   return /^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(h) && /^\d{1,5}$/.test(port.trim()) && +port >= 1 && +port <= 65534;
 }
 
+/** Whether a version is `min` or newer (`3.1.0-beta.2`, `v3.1.0`); a beta is older than its release, and what is not a version is not. */
+export function releaseAtLeast(version: string, min: string): boolean {
+  const parts = (v: string) => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-\D*(\d+))?/.exec(v.trim());
+    return m && [+m[1], +m[2], +m[3], m[4] === undefined ? Infinity : +m[4]];
+  };
+  const [a, b] = [parts(version), parts(min)];
+  if (!a || !b) return false;
+  const at = a.findIndex((x, i) => x !== b[i]);
+  return at < 0 || a[at] > b[at];
+}
+
 /** `host:port`, an IPv6 address in brackets. */
 export const hostPort = (host: string, port: number | string) => (host.includes(":") && !host.startsWith("[") ? `[${host}]:${port}` : `${host}:${port}`);
 

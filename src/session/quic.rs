@@ -27,6 +27,7 @@ use tokio::time::{sleep, timeout, Instant};
 
 use super::ResetReason;
 use crate::mux::SessionConfig;
+use crate::session::Via;
 
 const GOAWAY: &[u8] = b"GOAWAY";
 /// Datagrams for not-yet-known streams: at most this many, for at most this long.
@@ -39,6 +40,7 @@ const MAX_STREAM_FALLBACK: usize = 256 * 1024;
 pub struct QuicSession {
     shared: Arc<Shared>,
     incoming: tokio::sync::Mutex<mpsc::UnboundedReceiver<(QuicStream, Bytes)>>,
+    via: std::sync::OnceLock<Via>,
 }
 
 struct Shared {
@@ -142,7 +144,26 @@ impl QuicSession {
         Self {
             shared,
             incoming: tokio::sync::Mutex::new(rx),
+            via: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Notes which way this session took (once; later calls change nothing).
+    pub fn set_via(&self, via: Via) {
+        let _ = self.via.set(via);
+    }
+
+    /// The way noted by [`QuicSession::set_via`], if any.
+    pub fn via(&self) -> Option<&Via> {
+        self.via.get()
+    }
+
+    /// Whether [`QuicSession::close`] ended it, rather than the peer or the network.
+    pub fn closed_locally(&self) -> bool {
+        matches!(
+            self.shared.conn.close_reason(),
+            Some(quinn::ConnectionError::LocallyClosed)
+        )
     }
 
     /// Opens a stream starting with `syn`; data may follow at once. Fails (so another

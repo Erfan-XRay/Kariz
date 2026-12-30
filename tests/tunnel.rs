@@ -151,9 +151,19 @@ struct Setup {
     proxy_protocol: &'static str,
     /// The dialing side's `remote` is dead, and the other side is in `fallback_remotes`.
     first_dead: bool,
+    /// `tunnel.auto_transports`; empty leaves it out.
+    auto_transports: &'static str,
 }
 
 impl Setup {
+    /// `auto` over these transports.
+    const fn auto(mode: &'static str, auto_transports: &'static str) -> Self {
+        Self {
+            auto_transports,
+            ..Self::tcp(mode).transport("auto").mux()
+        }
+    }
+
     const fn first_dead(self) -> Self {
         Self {
             first_dead: true,
@@ -188,6 +198,7 @@ impl Setup {
             timeouts_secs: 0,
             proxy_protocol: "",
             first_dead: false,
+            auto_transports: "",
         }
     }
 
@@ -387,11 +398,26 @@ impl Setup {
             },
             self.mux
         );
+        if !self.auto_transports.is_empty() {
+            // A key of [tunnel], so ahead of its tables.
+            options = format!(
+                "auto_transports = {}
+{options}",
+                self.auto_transports
+            );
+        }
         if self.mux_connections > 0 {
             options += &format!("connections = {}\n", self.mux_connections);
         }
         if self.stream_window > 0 {
             options += &format!("stream_window = {}\n", self.stream_window);
+        }
+        if self.first_dead {
+            // The connections come up one after another here, so all the flows of a test can
+            // be on the first: its queue has to hold their largest packets together (8 x 60
+            // KB), or some are dropped, as they should be.
+            options += "datagram_buffer = 1048576
+";
         }
         if self.max_streams > 0 {
             options += &format!("max_streams = {}\n", self.max_streams);
@@ -951,6 +977,10 @@ tunnel_tests! {
     ws_direct_second_address: Setup::ws("direct").first_dead();
     wss_reverse_second_address: Setup::wss("reverse").first_dead();
     kcp_direct_second_address: Setup::kcp("direct").first_dead();
+    quic_reverse_second_address: Setup::quic("reverse").first_dead();
+    auto_reverse_over_quic: Setup::auto("reverse", r#"["quic"]"#);
+    auto_direct_over_quic: Setup::auto("direct", r#"["quic"]"#);
+    auto_direct_with_quic: Setup::auto("direct", r#"["tcpmux", "kcp", "ws", "quic"]"#);
 }
 
 /// A `wss` dialer that pins another certificate refuses the listener, so nothing passes.

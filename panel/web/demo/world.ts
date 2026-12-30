@@ -180,6 +180,7 @@ export function specOf(x: Tunnel, role: "entry" | "exit"): Spec {
     kcp: r.kcp,
     encryption: r.encryption,
     quic_obfs: r.quic_obfs,
+    auto_transports: r.auto_transports,
     max_conns_per_ip: r.max_conns_per_ip,
     udp_max_flows: r.udp_max_flows,
     proxy_protocol: r.proxy_protocol,

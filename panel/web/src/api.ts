@@ -454,6 +454,8 @@ export interface PairRequest {
   encryption?: string;
   /** quic: seal every UDP packet with a key from the token (`[tunnel.quic] obfs`). */
   quic_obfs?: boolean;
+  /** auto: the transports it uses, in the order they are tried; left out: tcpmux, kcp and ws. */
+  auto_transports?: string[];
   /** The entry side's limit of open connections per client address; left out or 0: none. */
   max_conns_per_ip?: number;
   /** The entry side's UDP flows (clients) per port; left out: the default (4096). */
@@ -489,6 +491,7 @@ export interface Spec {
   tls_key?: string;
   encryption?: string;
   quic_obfs?: boolean;
+  auto_transports?: string[];
   max_conns_per_ip?: number;
   udp_max_flows?: number;
   proxy_protocol?: string;

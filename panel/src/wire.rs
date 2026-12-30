@@ -378,6 +378,10 @@ pub struct Spec {
     /// reads it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quic_obfs: bool,
+    /// An `auto` tunnel's transports, in the order they are tried. Left out: the core's own
+    /// (tcpmux, kcp, ws). Only an agent of 3.1.0-beta.1 or newer reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auto_transports: Vec<String>,
     /// Entry side: `[tuning] max_conns_per_ip`. Left out: no limit. Only an agent of 2.4
     /// or newer reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
