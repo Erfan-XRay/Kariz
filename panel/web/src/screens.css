@@ -88,6 +88,9 @@
 /* A tunnel shown by a label: its own name, small, under it. */
 .t-sys { font-size: var(--fs-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .t-up { white-space: nowrap; color: var(--text-2); }
+/* A backup, set in under the tunnel it stands behind. */
+.is-backup .t-cell { padding-inline-start: var(--sp-4); }
+.t-backup { font-size: var(--fs-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-route svg { flex: none; }
 [dir="rtl"] .t-route svg { transform: scaleX(-1); }
 .t-rate { font-size: var(--fs-md); font-weight: 600; text-align: end; white-space: nowrap; font-variant-numeric: var(--nums); }
@@ -317,6 +320,11 @@
 .wz-grid { gap: var(--sp-5); }
 .wz-name { max-width: 360px; }
 .wz-narrow { max-width: 520px; }
+.wz-backup { display: grid; gap: var(--sp-3); justify-items: start; max-width: 520px; }
+.wz-backup > .field { width: 100%; }
+.wizard dd > .help { display: block; margin-top: var(--sp-1); }
+.bs-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.wz-part { margin: var(--sp-4) 0 0; font-size: var(--fs-md); }
 .wz-step .grid-2 { align-items: start; }
 
 /* the tunnel as it is being made, beside the questions */
@@ -374,7 +382,7 @@
 .dialog .given, .card .given { background: var(--card-2); }
 .given > div { flex: 1; min-width: 0; display: grid; }
 .given .label { font-size: var(--fs-sm); color: var(--text-3); }
-.given b { font-weight: 600; overflow-wrap: anywhere; }
+.given b { font-weight: 600; overflow-wrap: anywhere; justify-self: start; }
 
 /* entry and exit */
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
@@ -420,8 +428,9 @@
 .pchip.as-btn.on { background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .addr-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .mux-fields { display: grid; gap: var(--sp-4); }
-.mux-fields .grid-3 { gap: var(--sp-4); }
+.mux-fields .grid-2, .mux-fields .grid-3 { gap: var(--sp-4); align-items: start; }
 .mux-fields .btn { justify-self: start; }
+.sockopt-side { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); font-weight: 600; }
 
 .field > .seg { justify-self: start; max-width: 100%; }
 .choice.is-mono .seg button { font-family: var(--font-mono); }

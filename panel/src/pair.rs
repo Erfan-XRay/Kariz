@@ -9,6 +9,8 @@ use std::time::Duration;
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 
+use kariz::config::SockoptConfig;
+
 use crate::config::random_hex;
 use crate::hub::Hub;
 use crate::manage::valid_name;
@@ -64,6 +66,12 @@ pub struct PairRequest {
     /// default of the entry side's version.
     #[serde(default)]
     pub udp_max_flows: Option<u32>,
+    /// Each side's `[tunnel.sockopt]` (interfaces and marks are a server's own). Ignored for
+    /// a transport that does not run over TCP.
+    #[serde(default)]
+    pub entry_sockopt: Option<SockoptConfig>,
+    #[serde(default)]
+    pub exit_sockopt: Option<SockoptConfig>,
     /// `v1` or `v2`: every TCP port of the tunnel starts its connections to the target with
     /// a PROXY header naming the user. Left out or `off`: none.
     #[serde(default)]
@@ -152,6 +160,7 @@ impl PairRequest {
             auto_transports: self.smart_transports().to_vec(),
             max_conns_per_ip: (role == "entry").then(|| self.per_ip_limit()).flatten(),
             udp_max_flows: (role == "entry").then(|| self.udp_flows()).flatten(),
+            sockopt: self.sockopt(role).cloned(),
             // Only the entry side has forward rules; the exit side needs nothing written.
             proxy_protocol: (role == "entry")
                 .then(|| self.proxy_version().map(str::to_owned))
@@ -293,6 +302,20 @@ impl PairRequest {
                 .is_some_and(|p| !crate::manage::lets_encrypt_path(p))
     }
 
+    /// The socket options to write on a side, if there are any and its transport has them.
+    fn sockopt(&self, role: &str) -> Option<&SockoptConfig> {
+        let side = if role == "entry" {
+            &self.entry_sockopt
+        } else {
+            &self.exit_sockopt
+        };
+        let over_tcp = matches!(
+            self.transport.as_str(),
+            "tcp" | "tcpmux" | "ws" | "wss" | "auto"
+        );
+        side.as_ref().filter(|s| over_tcp && !s.is_empty())
+    }
+
     /// The UDP flow limit to write on the entry side, if one was chosen.
     fn udp_flows(&self) -> Option<u32> {
         self.udp_max_flows.filter(|v| *v > 0)
@@ -332,6 +355,8 @@ impl PairRequest {
             || self.udp_flows().is_some()
             || self.own_cert()
             || !self.smart_transports().is_empty()
+            || self.sockopt("entry").is_some()
+            || self.sockopt("exit").is_some()
             || !self.paths().is_empty();
         if !anything_new {
             return Ok(());
@@ -408,6 +433,11 @@ impl PairRequest {
                 bail!("old_agent_backup:{id}:{version}");
             }
         }
+        // An older agent refuses a spec with socket options; each side reads only its own.
+        let role = if id == self.entry { "entry" } else { "exit" };
+        if self.sockopt(role).is_some() && !release_at_least(version, SOCKOPT_SINCE) {
+            bail!("old_agent_sockopt:{id}:{version}");
+        }
         Ok(())
     }
 
@@ -452,6 +482,11 @@ impl PairRequest {
         if twice || !kinds.iter().all(known) {
             bail!("bad_smart");
         }
+        for role in ["entry", "exit"] {
+            if self.sockopt(role).is_some_and(|s| s.validate().is_err()) {
+                bail!("bad_sockopt");
+            }
+        }
         self.validate_paths()
     }
 
@@ -488,6 +523,9 @@ const ANY_PATHS_SINCE: &str = "3.1.0-beta.1";
 
 /// The first release where the transports of an `auto` tunnel can be chosen (and be QUIC).
 const SMART_SINCE: &str = "3.1.0-beta.1";
+
+/// The first release whose agent writes `[tunnel.sockopt]`.
+const SOCKOPT_SINCE: &str = "3.1.0-beta.1";
 
 /// The first release with the native Paqet transport: raw TCP, its own encrypted KCP wire
 /// and `[tunnel.kcp]` tuning on both sides.
@@ -707,6 +745,13 @@ impl Ops {
             .any(|o| o.kind == kind && o.state == "running")
     }
 
+    /// Whether an operation on tunnel `name` is running.
+    fn is_busy(&self, name: &str) -> bool {
+        self.lock()
+            .iter()
+            .any(|o| o.name == name && o.state == "running")
+    }
+
     pub fn get(&self, id: &str) -> Option<Op> {
         self.lock().iter().find(|o| o.id == id).cloned()
     }
@@ -726,6 +771,11 @@ fn place(hub: &Hub, name: &str) -> Result<Placement> {
         }
     }
     Ok(Placement { sides })
+}
+
+/// The servers a tunnel is on, each with its side of it.
+pub(crate) fn sides(hub: &Hub, name: &str) -> Result<Vec<(String, TunnelInfo)>> {
+    Ok(place(hub, name)?.sides)
 }
 
 fn fail_text(reply: &Ack) -> String {
@@ -871,10 +921,25 @@ pub fn create(hub: &Arc<Hub>, req: PairRequest) -> Result<String> {
 }
 
 /// [`create`] with a `paqet` tunnel's KCP tuning.
-pub fn create_with_kcp(
+pub fn create_with_kcp(hub: &Arc<Hub>, req: PairRequest, kcp: Option<KcpSpec>) -> Result<String> {
+    create_as(hub, req, kcp, None)
+}
+
+/// Starts making a tunnel that is the backup of tunnel `main` (`crate::standby`).
+pub(crate) fn create_backup(
+    hub: &Arc<Hub>,
+    req: PairRequest,
+    kcp: Option<KcpSpec>,
+    main: String,
+) -> Result<String> {
+    create_as(hub, req, kcp, Some(main))
+}
+
+fn create_as(
     hub: &Arc<Hub>,
     mut req: PairRequest,
     kcp: Option<KcpSpec>,
+    main: Option<String>,
 ) -> Result<String> {
     req.validate()?;
     validate_kcp(&req.transport, kcp.as_ref())?;
@@ -886,7 +951,20 @@ pub fn create_with_kcp(
     tokio::spawn(async move {
         // A link made for this tunnel goes again if the tunnel cannot be made.
         let mut made_link = None;
-        let outcome = run_create(&hub, &op, &req, kcp.as_ref(), &mut made_link).await;
+        let mut outcome = run_create(&hub, &op, &req, kcp.as_ref(), &mut made_link).await;
+        // Its main tunnel may have got another backup, or gone, in the meantime.
+        if let (Ok(()), Some(main)) = (&outcome, &main) {
+            let there = sides(&hub, main).is_ok_and(|s| !s.is_empty());
+            let linked = if there {
+                crate::standby::link(&hub.db, &req.name, main).map_err(|e| format!("{e:#}"))
+            } else {
+                Err("no_such_tunnel".to_owned())
+            };
+            if let Err(e) = linked {
+                let undone = undo(&hub, &req.acceptor_first(), &req.name).await;
+                outcome = Err((e, undone));
+            }
+        }
         match outcome {
             Ok(()) => hub.ops.finish(&op, None, None),
             Err((error, undone)) => {
@@ -1103,6 +1181,15 @@ pub fn edit_with_kcp(hub: &Arc<Hub>, mut req: PairRequest, kcp: Option<KcpSpec>)
     req.fit_paqet_listen(hub)?;
     let old = place(hub, &req.name)?.sides;
     let (_, moved) = moves(&old, &req);
+    // A tunnel and its backup on one entry server would fall together.
+    if let Some(other) = crate::standby::backup_of(&hub.db, &req.name)
+        .or_else(|| crate::standby::main_of(&hub.db, &req.name))
+    {
+        let clash = |(s, t): &(String, TunnelInfo)| s == &req.entry && t.role == "entry";
+        if moved && place(hub, &other)?.sides.iter().any(clash) {
+            bail!("backup_same_entry");
+        }
+    }
     if moved {
         for server in [&req.entry, &req.exit] {
             if !hub.is_online(server) {
@@ -1126,7 +1213,12 @@ pub fn edit_with_kcp(hub: &Arc<Hub>, mut req: PairRequest, kcp: Option<KcpSpec>)
         // A link made for this edit goes again if the edit cannot be made.
         let mut made_link = None;
         match run_edit(&hub, &op, &req, kcp.as_ref(), &mut made_link).await {
-            Ok(()) => hub.ops.finish(&op, None, None),
+            Ok(()) => {
+                // Its backup gets the same user ports. If that does not work the edit still
+                // stands: the step says so, and the tunnel's page can do it again.
+                let _ = crate::standby::follow(&hub, &op, &req.name).await;
+                hub.ops.finish(&op, None, None);
+            }
             Err((error, undone)) => {
                 if let Some(link) = made_link {
                     let _ = crate::netops::tear_down(&hub, &link).await;
@@ -1318,6 +1410,32 @@ async fn restore(
     all
 }
 
+/// Writes `new` over `old`, one side of a tunnel on `server` whose other side stays as it
+/// is (its token too), and restarts it; if that does not work, `old` is put back.
+pub(crate) async fn rewrite(hub: &Hub, server: &str, old: Spec, new: Spec) -> Result<(), String> {
+    let name = new.name.clone();
+    let check = Request::TunnelCheck { spec: new.clone() };
+    match hub.ask_as::<CheckReply>(server, &check).await {
+        Ok(c) if c.ok => {}
+        Ok(c) => return Err(describe(&c)),
+        Err(e) => return Err(format!("{e:#}")),
+    }
+    // A tunnel that was stopped stays stopped.
+    let running = sides(hub, &name)
+        .ok()
+        .and_then(|all| all.into_iter().find(|(s, _)| s == server))
+        .map_or(true, |(_, t)| t.active != Some(false));
+    put(hub, server, new).await?;
+    if running {
+        if let Err(e) = ctl(hub, server, &name, "restart").await {
+            let _ = put(hub, server, old).await;
+            let _ = ctl(hub, server, &name, "restart").await;
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
 async fn expect_ack(hub: &Hub, server: &str, request: &Request) -> Result<(), String> {
     let r: Ack = hub
         .ask_as(server, request)
@@ -1404,7 +1522,7 @@ async fn run_control(hub: &Hub, op: &str, name: &str, action: &str) -> Result<()
     Ok(())
 }
 
-/// Stops and removes both sides.
+/// Stops and removes both sides, and the tunnel's backup if it has one.
 pub fn delete(hub: &Arc<Hub>, name: &str) -> Result<String> {
     if !valid_name(name) {
         bail!("bad_name");
@@ -1413,15 +1531,27 @@ pub fn delete(hub: &Arc<Hub>, name: &str) -> Result<String> {
     let hub = hub.clone();
     let (op, name) = (id.clone(), name.to_owned());
     tokio::spawn(async move {
-        let error = run_delete(&hub, &op, &name).await.err();
+        let backup = crate::standby::backup_of(&hub.db, &name);
+        let mut error = run_delete(&hub, &op, "look", &name).await.err();
+        if let (None, Some(backup)) = (&error, backup) {
+            error = if hub.ops.is_busy(&backup) {
+                Some("busy".into())
+            } else {
+                // One that is not there any more is gone, which is what was asked for.
+                run_delete(&hub, &op, "look_backup", &backup)
+                    .await
+                    .err()
+                    .filter(|e| e != "no_such_tunnel")
+            };
+        }
         hub.ops.finish(&op, error, None);
     });
     Ok(id)
 }
 
-async fn run_delete(hub: &Hub, op: &str, name: &str) -> Result<(), String> {
+async fn run_delete(hub: &Hub, op: &str, look: &str, name: &str) -> Result<(), String> {
     let ops = &hub.ops;
-    ops.run(op, "look");
+    ops.run(op, look);
     let mut sides = match place(hub, name) {
         Ok(p) if !p.sides.is_empty() => ordered(&p),
         Ok(_) => {
@@ -1473,6 +1603,7 @@ async fn run_delete(hub: &Hub, op: &str, name: &str) -> Result<(), String> {
             tracing::warn!(error = %e, tunnel = name, "could not remove the usage of a deleted tunnel");
         }
         let _ = crate::tunnel_meta::forget(&hub.db, name);
+        let _ = crate::standby::forget(&hub.db, name);
     }
     failed.map_or(Ok(()), Err)
 }
@@ -1675,6 +1806,7 @@ mod tests {
                     listen: None,
                     remote: None,
                     fallback_remotes: Vec::new(),
+                    auto_transports: Vec::new(),
                     forwards: Vec::new(),
                     active: Some(true),
                     status: None,
@@ -1705,6 +1837,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             forwards: Vec::new(),
             rotate: false,
@@ -1763,6 +1897,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             forwards: Vec::new(),
             rotate: false,
@@ -1825,6 +1961,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -1872,6 +2010,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: limit,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -1971,6 +2111,36 @@ mod tests {
     }
 
     #[test]
+    fn socket_options_go_to_their_own_side_and_need_the_release_that_writes_them() {
+        let req: PairRequest = serde_json::from_str(
+            r#"{"name":"t","entry":"a","exit":"b","mode":"reverse","transport":"tcpmux",
+                "listen":"0.0.0.0:3080","dial":"192.0.2.1:3080",
+                "entry_sockopt":{"mss":1360,"interface":"eth1"},"exit_sockopt":{}}"#,
+        )
+        .unwrap();
+        req.validate().unwrap();
+        let (entry, exit) = req.specs(None, None);
+        assert_eq!(entry.sockopt.unwrap().interface.as_deref(), Some("eth1"));
+        assert_eq!(exit.sockopt, None, "an empty table is none");
+        // Only the side that has them must know them.
+        let why = |v: &str| req.require_version("a", v).err().map(|e| e.to_string());
+        assert_eq!(why("3.0.2").as_deref(), Some("old_agent_sockopt:a:3.0.2"));
+        assert_eq!(why("3.1.0-beta.1"), None);
+        assert_eq!(why("3.1.0"), None);
+        assert!(req.require_version("b", "3.0.2").is_ok());
+        // Another transport gets none of it, wherever it runs.
+        let kcp = PairRequest {
+            transport: "kcp".into(),
+            ..req.clone()
+        };
+        assert_eq!(kcp.specs(None, None).0.sockopt, None);
+        assert!(kcp.require_version("a", "3.0.2").is_ok());
+        let mut bad = req.clone();
+        bad.entry_sockopt.as_mut().unwrap().mss = Some(10);
+        assert_eq!(bad.validate().unwrap_err().to_string(), "bad_sockopt");
+    }
+
+    #[test]
     fn the_udp_flow_limit_goes_to_the_entry_side_and_needs_the_release_that_writes_it() {
         let req = |flows: Option<u32>| PairRequest {
             name: "t".into(),
@@ -1992,6 +2162,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: flows,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -2076,6 +2248,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: proxy.map(str::to_owned),
             tls_cert: None,
             tls_key: None,
@@ -2138,6 +2312,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: None,
             tls_key: None,
@@ -2205,6 +2381,8 @@ mod tests {
             auto_transports: Vec::new(),
             max_conns_per_ip: None,
             udp_max_flows: None,
+            entry_sockopt: None,
+            exit_sockopt: None,
             proxy_protocol: None,
             tls_cert: real
                 .then(|| "/etc/letsencrypt/live/kariz-panel-t-example-com/fullchain.pem".into()),

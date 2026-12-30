@@ -340,7 +340,7 @@ pub struct Spec {
     pub remote: Option<String>,
     /// The dialing side: other addresses of the same server, in the order
     /// they are tried when `remote` does not work. An agent reads them from 3.0.0-beta.1 for
-    /// `auto`, and from 3.1.0-beta.1 for the other transports with mux (not `quic`).
+    /// `auto`, and from 3.1.0-beta.1 for the other transports with mux.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallback_remotes: Vec<String>,
     /// Sent when a tunnel is made or its token changes; `None` keeps the one in the file.
@@ -396,6 +396,10 @@ pub struct Spec {
     /// unknown field there without a word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_protocol: Option<String>,
+    /// This side's `[tunnel.sockopt]`: options for the tunnel's TCP connections. Left out:
+    /// the system's. Only an agent of 3.1.0-beta.1 or newer reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sockopt: Option<kariz::config::SockoptConfig>,
     #[serde(default)]
     pub forwards: Vec<ForwardInfo>,
 }
@@ -616,6 +620,9 @@ pub struct TunnelInfo {
     /// The other addresses the dialing side may use, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallback_remotes: Vec<String>,
+    /// The transports chosen for an `auto` tunnel; empty: the core's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub auto_transports: Vec<String>,
     pub forwards: Vec<ForwardInfo>,
     /// systemd says the service runs. `None` where systemd is not there to ask.
     pub active: Option<bool>,

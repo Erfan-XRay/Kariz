@@ -34,8 +34,9 @@ use crate::wire::{self, Leg, Path};
 const BACKOFF_MIN: Duration = Duration::from_millis(500);
 const BACKOFF_MAX: Duration = Duration::from_secs(10);
 
-/// Speed test streams the exit serves at once.
-const SPEEDTEST_STREAMS: usize = 48;
+/// Speed test streams the exit serves at once: a test's, and those of its phase before that
+/// are still ending.
+const SPEEDTEST_STREAMS: usize = 2 * speedtest::MAX_STREAMS + 8;
 /// A health probe's connection to its target gives up after this long, well before the
 /// entry side stops waiting for the answer.
 const PROBE_DIAL: Duration = Duration::from_secs(5);

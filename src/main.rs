@@ -65,16 +65,17 @@ enum Command {
         /// The certificate file (`tunnel.tls.cert` of the listening side).
         cert: PathBuf,
     },
-    /// Measure a running tunnel's speed and latency, through its own sessions. Run it
-    /// on the entry side, in either mode, while the tunnel is up.
+    /// Measure the most a running tunnel carries, and its latency, through its own
+    /// sessions. Run it on the entry side, in either mode, while the tunnel is up.
     Speedtest {
         #[arg(short, long, default_value = "/etc/kariz/config.toml")]
         config: PathBuf,
         /// Seconds each of the download and upload phases lasts (1-60).
-        #[arg(long, default_value_t = 10)]
+        #[arg(long, default_value_t = Options::default().seconds)]
         seconds: u64,
-        /// Parallel streams in those phases (1-16).
-        #[arg(long, default_value_t = 4)]
+        /// Parallel streams in those phases (1-64). The default fills any tunnel; fewer show
+        /// what a few connections get.
+        #[arg(long, default_value_t = Options::default().streams)]
         streams: usize,
         /// Skip the UDP test.
         #[arg(long)]
@@ -503,6 +504,21 @@ fn print_summary(config: &Config) {
         tuning.buffer_size,
         tuning.keepalive.as_secs()
     );
+    if let Some(s) = &tuning.sockopt {
+        let set = [
+            s.mss.map(|v| format!("mss={v}")),
+            s.user_timeout_secs.map(|v| format!("user_timeout={v}s")),
+            s.congestion.as_ref().map(|v| format!("congestion={v}")),
+            s.interface.as_ref().map(|v| format!("interface={v}")),
+            s.mark.map(|v| format!("mark={v}")),
+            (!s.custom.is_empty()).then(|| format!("custom={}", s.custom.len())),
+        ];
+        let set: Vec<String> = set.into_iter().flatten().collect();
+        println!("  sockopt   : {} on tunnel connections", set.join(" "));
+        if let Err(e) = kariz::transport::sockopt::probe(s) {
+            println!("  warning   : {e}");
+        }
+    }
     if let Some(dscp) = tuning.dscp {
         let name = Dscp::name_of(dscp).map_or(String::new(), |n| format!(" ({n})"));
         let sockets = if config.tunnel.transport == TransportKind::Quic {

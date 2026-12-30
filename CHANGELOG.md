@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **TCP socket options for each tunnel** (`[tunnel.sockopt]`), for `tcp`, `tcpmux`, `ws`, `wss`
+  and the TCP ways of `smart`: the largest segment (MSS) for paths where a tunnel connects and
+  then stalls, how long a silent connection is waited for, the congestion control, the network
+  interface and a firewall mark. They are in the wizard and on the edit page under **More
+  options**, and each server is asked whether it can use them before anything is written. The
+  config file also takes any other option by its number. Nothing is set unless you set it.
+- **A backup server for a tunnel.** A second entry server to the same exit, with the same user ports,
+  connected all the time. Add it in the tunnel wizard or on the page of a tunnel you already have. If
+  the first entry server goes away, users can come in at the second one, and the message in Telegram
+  says that the backup is ready and at which address. Your users need both addresses, for example as
+  two servers in their subscription: a link with one address does not move by itself
+  ([how it works](docs/panel.md#a-backup-server)). Only the panel's own server needs the update.
+- **The speed test has one mode: the most the tunnel carries.** Quick, Standard, Max and Custom are
+  gone; press Start and it opens 64 streams (32 at most before) for 15 seconds each way.
+- **Its numbers are more exact.** The upload counts what has arrived at the other server, not what the
+  buffers on the way took in; the time starts when every stream is open, which matters most without
+  mux; the upload waits until the download has left the path; and the speed is the best 5 seconds
+  in a row, not an average that slow start pulls down. The upload is counted this way once both
+  servers have this version; with an older one the test works as before.
+- **A new speed test page**, made for a phone first: a gauge with Start and Stop in it, where slow and
+  fast tunnels both have room, and the course of the download and the upload under it.
+- `kariz speedtest` runs the same test; `--seconds` is 15 and `--streams` 64 unless you say otherwise.
+
 ## 3.0.2 - 2026-12-24
 
 A small release after 3.0.1 for the panel: how it opens, its Persian font, and the donation page. Nothing

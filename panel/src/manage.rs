@@ -180,6 +180,10 @@ pub fn render(spec: &Spec, token: &str, cert_files: Option<(&Path, &Path)>) -> R
         }
         tunnel.insert("tls".into(), Value::Table(tls));
     }
+    if let Some(sockopt) = spec.sockopt.as_ref().filter(|s| !s.is_empty()) {
+        let table = Value::try_from(sockopt).context("failed to render the socket options")?;
+        tunnel.insert("sockopt".into(), table);
+    }
     root.insert("tunnel".into(), Value::Table(tunnel));
     let mut tuning = Table::new();
     if let Some(limit) = spec.max_conns_per_ip.filter(|v| *v > 0) {
@@ -403,6 +407,17 @@ pub fn check(dir: &Path, owners: &[PortOwner], spec: &Spec) -> CheckReply {
             }
         }
     };
+    // Options this server's kernel refuses (an interface it does not have) are found now, not
+    // when the tunnel cannot start.
+    if let Some(sockopt) = &spec.sockopt {
+        if let Err(e) = kariz::transport::sockopt::probe(sockopt) {
+            return CheckReply {
+                ok: false,
+                error: Some(e.to_string()),
+                ..Default::default()
+            };
+        }
+    }
     // What the tunnel of this name holds now is not a conflict: it is being replaced.
     let own: Vec<(&str, u16)> = get(dir, &spec.name)
         .map(|old| wanted_ports(&old))
@@ -497,6 +512,12 @@ fn kcp_spec_from_toml(value: Option<&toml::Value>) -> Option<KcpSpec> {
     (!kcp.is_empty()).then_some(kcp)
 }
 
+/// The transports chosen for an `auto` tunnel, in their order; empty: the core's own.
+pub fn chosen_transports(config: &Config) -> Vec<String> {
+    let chosen = config.tunnel.auto_transports.iter().flatten();
+    chosen.map(|k| k.name().to_owned()).collect()
+}
+
 /// The spec of an existing tunnel, without its token.
 pub fn get(dir: &Path, name: &str) -> Result<Spec> {
     let path = config_path(dir, name)?;
@@ -532,13 +553,7 @@ pub fn get(dir: &Path, name: &str) -> Result<Spec> {
         encryption: (c.tunnel.encryption != kariz::config::Encryption::Auto)
             .then(|| c.tunnel.encryption.name().to_owned()),
         quic_obfs: c.tunnel.quic.as_ref().is_some_and(|q| q.obfs),
-        auto_transports: c
-            .tunnel
-            .auto_transports
-            .iter()
-            .flatten()
-            .map(|k| k.name().to_owned())
-            .collect(),
+        auto_transports: chosen_transports(&c),
         max_conns_per_ip: c.tuning.max_conns_per_ip.filter(|v| *v > 0),
         udp_max_flows: c.tuning.udp_max_flows.and_then(|v| u32::try_from(v).ok()),
         // The panel writes the same one on every TCP rule.
@@ -563,6 +578,7 @@ pub fn get(dir: &Path, name: &str) -> Result<Spec> {
         })
         .filter(|m| !m.is_empty()),
         kcp,
+        sockopt: c.tunnel.sockopt.clone().filter(|s| !s.is_empty()),
         tls_sni: c.tunnel.tls.as_ref().and_then(|t| t.sni.clone()),
         tls_cert: c
             .tunnel
@@ -1203,7 +1219,7 @@ pub async fn speedtest_with(
     seconds: u32,
     streams: u32,
     udp: bool,
-    on_progress: impl FnMut(&str),
+    mut on_progress: impl FnMut(&str),
 ) -> SpeedReply {
     let failed = |error: String| SpeedReply {
         ok: false,
@@ -1216,7 +1232,24 @@ pub async fn speedtest_with(
         Err(e) => return failed(format!("{e:#}")),
     };
     let limit = Duration::from_secs(options.seconds * 3 + 40);
-    match tokio::time::timeout(limit, measure(&config, options, on_progress)).await {
+    let test = async {
+        match measure(&config, options, &mut on_progress).await {
+            // The tunnel's daemon is older than this agent (not restarted since the update) and
+            // takes fewer streams.
+            Err(e)
+                if options.streams > kariz::speedtest::OLD_MAX_STREAMS
+                    && format!("{e:#}").contains("streams must be") =>
+            {
+                let options = kariz::speedtest::Options {
+                    streams: kariz::speedtest::OLD_MAX_STREAMS,
+                    ..options
+                };
+                measure(&config, options, &mut on_progress).await
+            }
+            result => result,
+        }
+    };
+    match tokio::time::timeout(limit, test).await {
         Ok(Ok(report)) => SpeedReply {
             ok: true,
             error: None,
@@ -1713,6 +1746,63 @@ mod tests {
         assert!(!text.contains("[tuning]"), "{text}");
         let json = serde_json::to_string(&get(&d.0, "busy").unwrap()).unwrap();
         assert!(!json.contains("udp_max_flows"), "{json}");
+    }
+
+    #[test]
+    fn socket_options_are_written_and_read_back() {
+        use kariz::config::{Config, CustomSockopt, SockoptConfig, SockoptValue};
+        let d = Dir::new();
+        let mut s = spec("tuned");
+        let options = SockoptConfig {
+            mss: Some(1360),
+            user_timeout_secs: Some(20),
+            congestion: Some("bbr".into()),
+            interface: Some("eth1".into()),
+            mark: Some(100),
+            custom: vec![
+                CustomSockopt {
+                    level: 6,
+                    opt: 13,
+                    value: SockoptValue::Text("cubic".into()),
+                },
+                CustomSockopt {
+                    level: 1,
+                    opt: 12,
+                    value: SockoptValue::Int(3),
+                },
+            ],
+        };
+        s.sockopt = Some(options.clone());
+        put(&d.0, &s).unwrap();
+        let got = get(&d.0, "tuned").unwrap();
+        assert_eq!(got.sockopt.as_ref(), Some(&options));
+        // The same over the wire, and as the core reads the file.
+        let json = serde_json::to_string(&got).unwrap();
+        assert_eq!(serde_json::from_str::<Spec>(&json).unwrap(), got);
+        let text = std::fs::read_to_string(d.0.join("tuned.toml")).unwrap();
+        let config = Config::parse(&text).unwrap();
+        assert_eq!(config.tuning().sockopt.as_deref(), Some(&options));
+        // None, or an empty one: no table, and an older agent is not sent the field.
+        s.sockopt = Some(SockoptConfig::default());
+        put(&d.0, &s).unwrap();
+        let text = std::fs::read_to_string(d.0.join("tuned.toml")).unwrap();
+        assert!(!text.contains("sockopt"), "{text}");
+        let json = serde_json::to_string(&get(&d.0, "tuned").unwrap()).unwrap();
+        assert!(!json.contains("sockopt"), "{json}");
+    }
+
+    /// An interface the server does not have is found by the check.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_check_tries_the_socket_options() {
+        let d = Dir::new();
+        let mut s = spec("tuned");
+        s.sockopt = Some(kariz::config::SockoptConfig {
+            interface: Some("kz-not-there".into()),
+            ..Default::default()
+        });
+        let r = check(&d.0, &[], &s);
+        assert!(!r.ok && r.error.unwrap().contains("kz-not-there"));
     }
 
     #[test]
