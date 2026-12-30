@@ -149,9 +149,18 @@ struct Setup {
     timeouts_secs: u64,
     /// The forward rule's `proxy_protocol` (`v1`, `v2`); empty leaves it out.
     proxy_protocol: &'static str,
+    /// The dialing side's `remote` is dead, and the other side is in `fallback_remotes`.
+    first_dead: bool,
 }
 
 impl Setup {
+    const fn first_dead(self) -> Self {
+        Self {
+            first_dead: true,
+            ..self
+        }
+    }
+
     const fn tcp(mode: &'static str) -> Self {
         Self {
             mode,
@@ -178,6 +187,7 @@ impl Setup {
             max_conns_per_ip: 0,
             timeouts_secs: 0,
             proxy_protocol: "",
+            first_dead: false,
         }
     }
 
@@ -597,15 +607,20 @@ async fn start_via(
     let (dial_port, proxy) = proxy(tunnel_port);
     let user_port = free_port();
     let mode = setup.mode;
+    let remote = if setup.first_dead {
+        format!(
+            "remote = \"127.0.0.1:{}\"\nfallback_remotes = [\"127.0.0.1:{dial_port}\"]",
+            free_port()
+        )
+    } else {
+        format!("remote = \"127.0.0.1:{dial_port}\"")
+    };
     let (entry_tunnel, exit_tunnel) = match mode {
         "reverse" => (
             format!("listen = \"127.0.0.1:{tunnel_port}\""),
-            format!("remote = \"127.0.0.1:{dial_port}\"\npool = 2"),
+            format!("{remote}\npool = 2"),
         ),
-        _ => (
-            format!("remote = \"127.0.0.1:{dial_port}\""),
-            format!("listen = \"127.0.0.1:{tunnel_port}\""),
-        ),
+        _ => (remote, format!("listen = \"127.0.0.1:{tunnel_port}\"")),
     };
     let entry_listens = mode == "reverse";
     let options = setup.tunnel_options(entry_listens);
@@ -932,6 +947,10 @@ tunnel_tests! {
     kcp_reverse_fec: Setup::kcp("reverse").fec(10, 3);
     auto_reverse: Setup::tcp("reverse").transport("auto").mux();
     auto_direct: Setup::tcp("direct").transport("auto").mux();
+    tcpmux_reverse_second_address: Setup::tcp("reverse").transport("tcpmux").mux().first_dead();
+    ws_direct_second_address: Setup::ws("direct").first_dead();
+    wss_reverse_second_address: Setup::wss("reverse").first_dead();
+    kcp_direct_second_address: Setup::kcp("direct").first_dead();
 }
 
 /// A `wss` dialer that pins another certificate refuses the listener, so nothing passes.

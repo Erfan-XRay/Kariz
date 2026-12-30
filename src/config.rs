@@ -188,8 +188,9 @@ pub struct TunnelConfig {
     pub listen: Option<String>,
     /// Address of the other side (exit in reverse mode, entry in direct mode).
     pub remote: Option<String>,
-    /// Dialing side of an `auto` tunnel: other addresses of the other side (its IPv6 or IPv4
-    /// one, a private network's), tried in this order when `remote` does not get through.
+    /// Dialing side of a multiplexed tunnel (not `quic`): other addresses of the other side
+    /// (its IPv6 or IPv4 one, a private network's), tried in this order when `remote` does
+    /// not get through.
     #[serde(default)]
     pub fallback_remotes: Vec<String>,
     /// Shared secret. Both sides must use the same value.
@@ -784,7 +785,13 @@ pub struct MuxSettings {
 impl MuxSettings {
     /// `tuning`: the profile's tuning with `[tuning]` applied, for the values mux takes
     /// from it by default.
-    fn for_profile(profile: Profile, transport: TransportKind, tuning: &Tuning) -> Self {
+    /// `ways`: the dialing side has more than one address to go to.
+    fn for_profile(
+        profile: Profile,
+        transport: TransportKind,
+        ways: bool,
+        tuning: &Tuning,
+    ) -> Self {
         let (stream_window, connections) = match profile {
             Profile::Balanced => (256 * 1024, 4),
             Profile::Ultraspeed => (1024 * 1024, 8),
@@ -797,9 +804,9 @@ impl MuxSettings {
         } else {
             connections
         };
-        // A stalled transport is noticed after twice the ping: auto pings fast, to move on
-        // to another one in a few seconds.
-        let ping_interval = if transport == TransportKind::Auto {
+        // A stalled link is noticed after twice the ping: a tunnel that has another way pings
+        // fast, to move on to it in a few seconds.
+        let ping_interval = if transport == TransportKind::Auto || ways {
             Duration::from_secs(crate::auto::PING_SECS)
         } else {
             tuning.keepalive
@@ -950,7 +957,8 @@ impl Config {
 
     pub fn mux(&self) -> MuxSettings {
         let tuning = Tuning::for_profile(self.profile).apply(&self.tuning);
-        MuxSettings::for_profile(self.profile, self.tunnel.transport, &tuning)
+        let ways = !self.tunnel.fallback_remotes.is_empty();
+        MuxSettings::for_profile(self.profile, self.tunnel.transport, ways, &tuning)
             .apply(&self.tunnel.mux)
     }
 
@@ -1158,11 +1166,17 @@ impl Config {
         if others.is_empty() {
             return Ok(());
         }
-        if self.tunnel.transport != TransportKind::Auto {
-            bail!("tunnel.fallback_remotes is only used with transport = \"auto\"");
-        }
         if self.is_acceptor() {
             bail!("tunnel.fallback_remotes is only used by the dialing side");
+        }
+        if self.tunnel.transport == TransportKind::Quic {
+            bail!("tunnel.fallback_remotes cannot be used with transport = \"quic\" yet");
+        }
+        if !self.mux().enabled {
+            bail!(
+                "tunnel.fallback_remotes needs mux: use transport = \"tcpmux\" instead of \
+                 \"tcp\", and leave tunnel.mux.enabled on"
+            );
         }
         if others.len() > crate::auto::MAX_FALLBACKS {
             bail!(
@@ -1172,13 +1186,17 @@ impl Config {
         }
         let all: Vec<&str> = self.remotes().collect();
         for (i, addr) in all.iter().enumerate() {
-            // The transport on the next port needs one after this.
+            // The transport on the next port of `auto` needs one after this.
+            let last = match self.tunnel.transport {
+                TransportKind::Auto => u16::MAX - 1,
+                _ => u16::MAX,
+            };
             let port = addr.rsplit_once(':').and_then(|(host, port)| {
                 (!host.is_empty())
                     .then(|| port.parse::<u16>().ok())
                     .flatten()
             });
-            if !port.is_some_and(|p| (1..u16::MAX).contains(&p)) {
+            if !port.is_some_and(|p| (1..=last).contains(&p)) {
                 bail!("tunnel.fallback_remotes: {addr:?} is not an address with a port");
             }
             if all[..i].contains(addr) {
@@ -1206,11 +1224,11 @@ impl Config {
                 );
             }
         }
-        if let Some(addr) = self.tunnel.remote.as_deref().and_then(parse_socket_addr) {
+        for addr in self.remotes().filter_map(parse_socket_addr) {
             if addr.is_ipv6() {
                 bail!(
                     "transport = \"paqet\" supports IPv4 only in this phase; tunnel.remote \
-                     cannot be {addr}"
+                     (or one of tunnel.fallback_remotes) cannot be {addr}"
                 );
             }
         }
@@ -1684,7 +1702,7 @@ mod tests {
 
     /// Parses without validation, for checking effective values on their own.
     #[test]
-    fn fallback_remotes_are_for_the_dialing_side_of_auto() {
+    fn fallback_remotes_are_for_a_dialing_side_with_mux() {
         let with = |transport: &str, role: &str, others: &str| {
             let addr = if role == "exit" {
                 "remote = \"203.0.113.5:3080\""
@@ -1707,7 +1725,21 @@ mod tests {
             ["203.0.113.5:3080", "[2001:db8::5]:3080", "10.77.0.2:3080"]
         );
         let err = |t: &str, r: &str, o: &str| with(t, r, o).unwrap_err().to_string();
-        assert!(err("tcpmux", "exit", r#""10.0.0.1:1""#).contains("\"auto\""));
+        for t in ["tcpmux", "ws", "wss", "kcp"] {
+            let c = with(t, "exit", r#""10.0.0.1:65535""#).unwrap();
+            assert_eq!(c.remotes().count(), 2, "{t}");
+            // It pings fast, to notice in seconds that it has to move.
+            let fast = Duration::from_secs(crate::auto::PING_SECS);
+            assert_eq!(c.mux().ping_interval, fast, "{t}");
+        }
+        assert!(err("tcp", "exit", r#""10.0.0.1:1""#).contains("needs mux"));
+        assert!(err("quic", "exit", r#""10.0.0.1:1""#).contains("\"quic\""));
+        // (Paqet is for Linux only.)
+        #[cfg(target_os = "linux")]
+        {
+            assert!(with("paqet", "exit", r#""10.0.0.1:3080""#).is_ok());
+            assert!(err("paqet", "exit", r#""[2001:db8::5]:1""#).contains("IPv4 only"));
+        }
         assert!(err("auto", "entry", r#""10.0.0.1:1""#).contains("dialing side"));
         assert!(err("auto", "exit", r#""203.0.113.5:3080""#).contains("twice"));
         for bad in [

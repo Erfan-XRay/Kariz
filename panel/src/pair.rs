@@ -34,8 +34,8 @@ pub struct PairRequest {
     pub listen: String,
     /// The address the dialing side connects to: the accepting server's, as the other sees it.
     pub dial: String,
-    /// `auto` only: other addresses of the accepting server (`host:port`), in the order the
-    /// dialing side tries them when `dial` does not work. Ignored for other transports.
+    /// Other addresses of the accepting server (`host:port`), in the order the dialing side
+    /// tries them when `dial` does not work. Ignored for `quic` and without mux.
     #[serde(default)]
     pub fallbacks: Vec<String>,
     pub pool: Option<u32>,
@@ -230,6 +230,10 @@ impl PairRequest {
         if release_at_least(&server.version, PAQET_ANY_SINCE) {
             return Ok(());
         }
+        // On its one address it would not answer at the others.
+        if !self.paths().is_empty() {
+            bail!("old_agent_paqet_any:{acceptor}:{}", server.version);
+        }
         let own = server
             .health
             .as_ref()
@@ -244,9 +248,11 @@ impl PairRequest {
         }
     }
 
-    /// The other addresses an `auto` tunnel may use (none for any other transport).
+    /// The other addresses the tunnel may use (none for `quic` and without mux: they have
+    /// one address).
     fn paths(&self) -> &[String] {
-        if self.transport == "auto" {
+        let mux = self.mux.as_ref().and_then(|m| m.enabled) != Some(false);
+        if mux && !matches!(self.transport.as_str(), "tcp" | "quic") {
             &self.fallbacks
         } else {
             &[]
@@ -375,11 +381,14 @@ impl PairRequest {
             bail!("old_agent_cert:{id}:{version}");
         }
         // Only the dialing side knows of the other addresses.
-        if id == self.acceptor_first()[1]
-            && !self.paths().is_empty()
-            && !release_at_least(version, PATHS_SINCE)
-        {
-            bail!("old_agent_paths:{id}:{version}");
+        if id == self.acceptor_first()[1] && !self.paths().is_empty() {
+            if self.transport == "auto" {
+                if !release_at_least(version, PATHS_SINCE) {
+                    bail!("old_agent_paths:{id}:{version}");
+                }
+            } else if !release_at_least(version, ANY_PATHS_SINCE) {
+                bail!("old_agent_backup:{id}:{version}");
+            }
         }
         Ok(())
     }
@@ -422,7 +431,7 @@ impl PairRequest {
         self.validate_paths()
     }
 
-    /// The other addresses of an `auto` tunnel: each `host:port` once, few enough, and the
+    /// The other addresses of the tunnel: each `host:port` once, few enough, and the
     /// accepting side on every address (it is reached at more than one).
     fn validate_paths(&self) -> Result<()> {
         let paths = self.paths();
@@ -449,6 +458,9 @@ impl PairRequest {
 
 /// The first release whose `auto` takes more than one address to dial.
 const PATHS_SINCE: &str = "3.0.0-beta.1";
+
+/// The first release where the other transports with mux (all but `quic`) take them too.
+const ANY_PATHS_SINCE: &str = "3.1.0-beta.1";
 
 /// The first release with the native Paqet transport: raw TCP, its own encrypted KCP wire
 /// and `[tunnel.kcp]` tuning on both sides.
@@ -1856,7 +1868,7 @@ mod tests {
     }
 
     #[test]
-    fn the_other_addresses_go_to_the_dialing_side_of_auto_only() {
+    fn the_other_addresses_go_to_the_dialing_side() {
         let req = |transport: &str, listen: &str, others: &[&str]| PairRequest {
             name: "t".into(),
             entry: "a".into(),
@@ -1882,10 +1894,32 @@ mod tests {
             r.require_version("b", "2.9.1").unwrap_err().to_string(),
             "old_agent_paths:b:2.9.1"
         );
-        // Another transport has one address, and needs nothing new.
-        let r = req("kcp", "0.0.0.0:3080", &v4);
-        assert!(r.specs(None, None).1.fallback_remotes.is_empty());
-        assert!(r.require_version("b", "2.9.1").is_ok());
+        // The other transports with mux take them from 3.1.
+        for transport in ["tcpmux", "ws", "wss", "kcp", "paqet"] {
+            let r = req(transport, "0.0.0.0:3080", &v4);
+            r.validate().unwrap();
+            assert_eq!(r.specs(None, None).1.fallback_remotes, v4, "{transport}");
+            assert!(r.require_version("a", "3.0.2").is_ok(), "{transport}");
+            assert!(r.require_version("b", "3.1.0-beta.1").is_ok());
+            assert_eq!(
+                r.require_version("b", "3.0.2").unwrap_err().to_string(),
+                "old_agent_backup:b:3.0.2"
+            );
+        }
+        // QUIC, and a tunnel without mux, have one address and need nothing new.
+        let mut no_mux = req("kcp", "0.0.0.0:3080", &v4);
+        no_mux.mux = Some(crate::wire::MuxSpec {
+            enabled: Some(false),
+            ..Default::default()
+        });
+        for r in [
+            req("quic", "0.0.0.0:3080", &v4),
+            req("tcp", "0.0.0.0:3080", &v4),
+            no_mux,
+        ] {
+            assert!(r.specs(None, None).1.fallback_remotes.is_empty());
+            assert!(r.require_version("b", "3.0.2").is_ok());
+        }
 
         let why = |listen: &str, others: &[&str]| {
             req("auto", listen, others)

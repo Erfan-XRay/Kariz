@@ -23,7 +23,7 @@ import { BenchPanel, benchLabel, isV6 } from "./Benchmark";
 import type { BenchChoice } from "./Benchmark";
 import { MUX_OPTIONAL, TRANSPORTS, hostPort, joinTransport, transportLabel, transportName } from "./transport";
 import { DATAGRAM, PortPresets } from "./PortPresets";
-import { Paths, pathsOf } from "./Paths";
+import { AddPath, Paths, onePathWhy, paqetPaths, pathsOf } from "./Paths";
 import { FIRST_TUNNEL_PORT, firstTunnelPort, freeTunnelPort, hostOf, portOf, portsInUse } from "./ports";
 
 export const PROFILES = ["balanced", "ultraspeed", "gaming"] as const;
@@ -122,12 +122,16 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   // only and never over a private network: every IPv4 address.
   const [netId, setNetId] = useState("");
   const paqet = transport === "paqet";
-  // A smart tunnel can have more addresses to dial: the ones after `dialHost`, in order.
-  const [others, setOthers] = useState<string[]>([]);
-  const smart = transport === "auto" && !netId;
-  const paths = smart ? pathsOf(dialHost, others) : [dialHost];
-  const listenHost = !paqet && paths.some(isV6) ? "[::]" : "0.0.0.0";
   const { networks, links } = useNetworks();
+  // A tunnel can have more addresses to dial: the ones after `dialHost`, in order. `listing`: they are asked
+  // for, so the one address is shown as a list too.
+  const [others, setOthers] = useState<string[]>([]);
+  const [listing, setListing] = useState(false);
+  const onePath = onePathWhy(transport, muxOn);
+  const more = paqet ? paqetPaths(others, links) : others;
+  const listed = !onePath && !netId && (listing || more.length > 0);
+  const paths = listed ? pathsOf(dialHost, more) : [dialHost];
+  const listenHost = !paqet && paths.some(isV6) ? "[::]" : "0.0.0.0";
   const [wsPath, setWsPath] = useState("/");
   const [wsHost, setWsHost] = useState("");
   const [sni, setSni] = useState("");
@@ -200,6 +204,16 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   const greLink = netId ? linkBetween(links, netId, entry, exit) : undefined;
   // The tunnel listens on the private address of the server that accepts it, in either mode.
   const greAddr = greLink ? (greLink.a === acceptor ? greLink.addr_a : greLink.addr_b) : "";
+  // One address becomes a list of them; the private network the tunnel runs over is its first.
+  const addPath = () => {
+    if (greAddr) {
+      setDialFor(acceptor);
+      setDialHost(greAddr);
+      setNetId("");
+    }
+    setListing(true);
+    setWhere(true);
+  };
   const udp = transport === "quic" || transport === "kcp";
   const isWs = transport === "ws" || transport === "wss";
 
@@ -223,7 +237,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
   useEffect(() => {
     if (!paqet) return;
     if (netId) setNetId("");
-    if (isV6(dialHost) && ipv4Choices[0]) setDialHost(ipv4Choices[0]);
+    if (dialHost && paqetPaths([dialHost], links).length === 0 && ipv4Choices[0]) setDialHost(ipv4Choices[0]);
   }, [paqet, acceptor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The port a new tunnel listens on starts at 3080 and moves up past the ports the accepting
@@ -637,14 +651,32 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                       </button>
                     </div>
                     <PortNote />
+                    {!onePath && !listed && !(netId && !greAddr) && <AddPath onAdd={addPath} />}
                   </div>
                 ) : (
                   <fieldset className="wz-where">
                     <legend>{t("wz.q3")}</legend>
                     <p className="help">{t("wz.lead3", { acceptor: serverName(acceptor), dialer: serverName(dialer) })}</p>
-                    <GreChoice value={netId} onChange={setNetId} networks={networks} links={links} entry={entry} exit={exit} acceptor={acceptor} port={listenPort} serverName={serverName} blocked={paqet ? t("paqet.noNetwork") : undefined} />
+                    {/* In a list of addresses a private network is one of them. */}
+                    {paths.length < 2 && (
+                      <GreChoice
+                        value={netId}
+                        onChange={(id) => {
+                          setNetId(id);
+                          setListing(false);
+                        }}
+                        networks={networks}
+                        links={links}
+                        entry={entry}
+                        exit={exit}
+                        acceptor={acceptor}
+                        port={listenPort}
+                        serverName={serverName}
+                        blocked={paqet ? t("paqet.noNetwork") : undefined}
+                      />
+                    )}
                     <div className="grid-2 wz-grid">
-                      {!smart && !netId && (
+                      {!listed && !netId && (
                         <div className="field">
                           <label htmlFor="wz-dial">{t("wz.dial", { server: serverName(acceptor), other: serverName(dialer) })}</label>
                           <input
@@ -701,9 +733,10 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                         <PortNote />
                       </div>
                     </div>
-                    {smart && (
+                    {listed ? (
                       <Paths
                         id="wz-path"
+                        transport={transport}
                         value={paths}
                         onChange={(list) => {
                           setDialFor(acceptor);
@@ -718,8 +751,9 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                         acceptor={acceptor}
                         serverName={serverName}
                       />
+                    ) : (
+                      <AddPath why={onePath ? t(onePath) : netId && !greAddr ? t("paths.needLink") : undefined} onAdd={addPath} />
                     )}
-                    {transport === "auto" && !!netId && <p className="help">{t("paths.only")}</p>}
                   </fieldset>
                 )}
                 {transport === "wss" && (
@@ -729,6 +763,7 @@ export function Wizard({ servers, onClose }: { servers: ServerInfo[]; onClose: (
                     server={acceptor}
                     serverName={serverName(acceptor)}
                     onHost={(h) => {
+                      if (listed) return;
                       setDialFor(acceptor);
                       setDialHost(h);
                     }}

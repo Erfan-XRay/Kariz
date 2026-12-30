@@ -22,7 +22,7 @@ Unknown keys are errors, so a typo is caught rather than ignored.
 | `transport` | `tcp`, `tcpmux`, `ws`, `wss`, `quic`, `kcp`, `paqet`, `auto` | `tcp` | Same on both sides. `auto` is *smart* in the panel. See [Transports](transports.md). |
 | `listen` | `host:port` | | Listening side: entry in reverse mode, exit in direct mode. |
 | `remote` | `host:port` | | Dialing side: the other side's address (or a CDN edge). Resolved on every attempt. |
-| `fallback_remotes` | up to 3 `host:port` | none | Dialing side of `auto`: other addresses of the same server, in the order they are tried after `remote` ([more than one address](transports.md#more-than-one-address)). From 3.0. |
+| `fallback_remotes` | up to 3 `host:port` | none | Dialing side, with mux (not `quic`): other addresses of the same server, in the order they are tried after `remote` ([more than one address](transports.md#more-than-one-address)). From 3.0 with `auto`, from 3.1 with the others. |
 | `token` | at least 16 characters | required | Same on both sides. Generate with `kariz token`. |
 | `encryption` | `auto`, `chacha20-poly1305`, `aes-256-gcm`, `none` | `auto` | `auto` dials with AES-256-GCM on CPUs with AES instructions, else ChaCha20-Poly1305, and accepts either. `none` only authenticates; set it on both sides or neither. `quic` always uses TLS 1.3: leave `auto`. |
 | `pool` | at least 1 | `8` | Reverse mode without mux: idle connections the exit keeps open. |
@@ -41,7 +41,7 @@ or off on both sides.
 | `stream_window` | 16 KiB - 16 MiB | profile | Bytes a stream may have in flight. One stream moves at most one window per round trip. |
 | `max_lifetime_secs` | at least 60 | off | Replace each connection after this long (streams on it finish first). |
 | `coalesce` | `true`, `false` | on (`gaming`: off) | Gather frames into larger writes (speed) or write each at once (latency). |
-| `ping_interval_secs` | 1-600 | `tuning.keepalive_secs` | Pings; a peer silent for twice this long is dead. Also QUIC's keep-alive. Keep it at 90 or less behind a CDN. |
+| `ping_interval_secs` | 1-600 | `tuning.keepalive_secs`; 2 with `auto` or `fallback_remotes` | Pings; a peer silent for twice this long is dead. Also QUIC's keep-alive. Keep it at 90 or less behind a CDN. |
 | `datagram_buffer` | 16 KiB - 64 MiB | profile | UDP bytes a session queues for sending; more are dropped. |
 | `datagram_queue` | 8-65536 | profile | UDP packets each flow queues on the receiving side; the oldest are dropped. |
 | `notsent_lowat` | 0, or 4 KiB - 16 MiB | 16384 | `TCP_NOTSENT_LOWAT` on TCP connections carrying mux, so UDP and new data are not stuck behind a kernel backlog. 0 turns it off. Linux only. |

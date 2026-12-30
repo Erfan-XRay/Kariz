@@ -44,7 +44,7 @@ step you have been through opens again with a click on its number:
 |---|---|
 | **Servers** | the *entry* (where your users connect) and the *exit* (which reaches the real services). With two servers online both are picked for you, and **Swap** turns them around. The name is made from the two, change it if you like |
 | **Ports** | what the entry opens for your users: `443, 8080-8090, 2053=53`, TCP, UDP or both, or one click for a VPN |
-| **Connection** | the transport, each with what it is good for; the direction, *reverse* (the exit dials the entry; the exit opens no port) or *direct*; the profile. The address and the port the two meet at are filled in and shown on one line; **Change** opens them. A *smart* tunnel takes up to four addresses, in the order you prefer: IPv4, IPv6, a private network ([how it moves between them](transports.md#more-than-one-address)) |
+| **Connection** | the transport, each with what it is good for; the direction, *reverse* (the exit dials the entry; the exit opens no port) or *direct*; the profile. The address and the port the two meet at are filled in and shown on one line; **Change** opens them. **Add a backup address** makes it a list of up to four, in the order you prefer: IPv4, IPv6, a private network ([how it moves between them](transports.md#more-than-one-address)) |
 | **Build** | a review, each part with a way back to it, then the panel builds both sides and shows every step |
 
 What most tunnels never change waits under **More options** at the foot of a step, with a line

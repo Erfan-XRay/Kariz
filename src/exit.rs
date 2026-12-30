@@ -108,12 +108,9 @@ pub async fn run(config: Config) -> Result<()> {
                     connections = mux.connections,
                     "exit: reverse mode with mux, keeping sessions to the entry side"
                 );
-                let dialer = Arc::new(if config.tunnel.transport == TransportKind::Auto {
-                    let remotes: Vec<&str> = config.remotes().collect();
-                    Dial::auto(&transport, &config.tunnel.token, &remotes, &tuning)?
-                } else {
-                    Dial::one(&transport, remote, &tuning)?
-                });
+                let remotes: Vec<&str> = config.remotes().collect();
+                let dialer = Dial::new(&transport, &config.tunnel.token, &remotes, &tuning)?;
+                let dialer = Arc::new(dialer);
                 let (e, s) = (exit.clone(), sessions.clone());
                 let come_back = dialer.come_back(exit.crypto.clone(), move |over, via| {
                     let session = MuxSession::over(over, Side::Server, s.clone());

@@ -1760,7 +1760,7 @@ mod tests {
     }
 
     #[test]
-    fn the_other_addresses_of_an_auto_tunnel_are_kept_in_order() {
+    fn the_other_addresses_are_kept_in_order() {
         let d = Dir::new();
         let mut s = Spec {
             name: "smart".into(),
@@ -1780,10 +1780,15 @@ mod tests {
         put(&d.0, &s).unwrap();
         let got = get(&d.0, "smart").unwrap();
         assert_eq!(got.fallback_remotes, s.fallback_remotes);
-        // The core's own rules apply before anything is written.
+        // Any transport with mux has them.
         s.transport = "kcp".into();
+        put(&d.0, &s).unwrap();
+        let got = get(&d.0, "smart").unwrap();
+        assert_eq!(got.fallback_remotes, s.fallback_remotes);
+        // The core's own rules apply before anything is written.
+        s.transport = "quic".into();
         assert!(put(&d.0, &s).is_err());
-        assert_eq!(get(&d.0, "smart").unwrap().transport, "auto");
+        assert_eq!(get(&d.0, "smart").unwrap().transport, "kcp");
     }
 
     #[test]

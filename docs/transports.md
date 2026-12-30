@@ -174,22 +174,33 @@ It needs the three ports open on the listening side; if the UDP or `ws` port can
 that transport is left out (and logged), and `tcpmux` must bind. `[tunnel.kcp]` applies to its
 KCP part; `[tunnel.ws]` and `[tunnel.tls]` are not used.
 
-### More than one address
+## More than one address
 
-From 3.0 the dialing side can have up to four addresses of the other server, in the order you
-prefer them: its IPv6 and its IPv4, or its address on a [private network](networks.md) between the
-two. When IPv6 stops, the tunnel goes on over IPv4, and the other way round.
+The dialing side can have up to four addresses of the other server, in the order you prefer them:
+its IPv6 and its IPv4, or its address on a [private network](networks.md) between the two. When
+IPv6 stops, the tunnel goes on over IPv4, and the other way round. In the panel this is *Add a
+backup address*, next to the tunnel's address.
 
 ```toml
 [tunnel]
-transport = "auto"
+transport = "kcp"
 remote = "[2001:db8::5]:3080"
 fallback_remotes = ["203.0.113.5:3080", "10.77.0.2:3080"]
 ```
 
-Every transport is tried on the first address, then on the second, and so on. The listening side
-must listen on every address: `0.0.0.0:3080`, or `[::]:3080` when one of them is IPv6 (that takes
-IPv4 too). Only the dialing side needs 3.0.
+| Transport | More than one address |
+|---|---|
+| `auto` (*smart*) | yes, from 3.0 |
+| `tcpmux`, `ws`, `wss`, `kcp` | yes, from 3.1, with mux on |
+| `paqet` | from 3.1, with mux on: public IPv4 addresses only |
+| `quic`, and `tcp` (no mux) | no, one address |
+
+The version is that of the dialing side; the other one needs nothing new. An `auto` tunnel tries
+every transport on the first address, then on the second, and so on. The listening side must listen
+on every address: `0.0.0.0:3080`, or `[::]:3080` when one of them is IPv6 (that takes IPv4 too).
+
+A tunnel with more than one address pings every 2 seconds, like *smart*, so it notices in about 4
+seconds that it has to move (`tunnel.mux.ping_interval_secs` changes it).
 
 A GRE or VXLAN link runs over the servers' own IPv4 or IPv6 addresses and stops when those do, so
 a link over IPv4 is no way out of a broken IPv4: keep an address of the other kind in the list.

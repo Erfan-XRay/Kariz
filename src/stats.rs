@@ -250,7 +250,7 @@ impl Peer {
             let ok = last_ok.is_some_and(|ok| last_error.as_ref().map_or(true, |(e, _)| ok > *e));
             (ok, if ok { last_ok } else { None })
         };
-        // The ways the live sessions took (only an `auto` tunnel names them). One that only
+        // The ways the live sessions took (only a tunnel with several names them). One that only
         // finishes its streams says nothing about where the tunnel is now, unless it is all
         // there is.
         let settled = sessions.iter().any(|(_, s)| !s.is_draining());
@@ -551,11 +551,11 @@ pub struct Status {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PeerStatus {
-    /// An `auto` tunnel: the transport its live sessions use now (`kcp`, or `tcpmux+ws` while
-    /// they differ); `null` for the other transports and while down.
+    /// A tunnel with several ways (`auto`, or several addresses): the transport its live sessions use now (`kcp`, or `tcpmux+ws` while
+    /// they differ); `null` for the other tunnels and while down.
     #[serde(default)]
     pub transport: Option<String>,
-    /// An `auto` tunnel's dialing side: the address of the other side its live sessions use
+    /// The dialing side of such a tunnel: the address of the other side its live sessions use
     /// now; `null` on the accepting side.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<String>,

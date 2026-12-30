@@ -238,7 +238,7 @@ servers. Good to know:
    `kcp`, `paqet`), the direction, *reverse* (the exit dials the entry, so the exit opens no port)
    or *direct* (the entry dials the exit), and the profile (`balanced`, `ultraspeed`, `gaming`).
    Under them is the address and the port the accepting side is reached at, filled in; **Change**
-   opens them. A *smart* tunnel takes up to four addresses: IPv4, IPv6, or the server's address on a
+   opens them. **Add a backup address** makes it a list of up to four: IPv4, IPv6, or the server's address on a
    private network, in the order you put them ([more than one address](transports.md#more-than-one-address)).
    There you can also tick **Use a private network (GRE or VXLAN)**, and the tunnel runs over private
    addresses the panel hands out ([networks.md](networks.md)). Under **More options**: the encryption,

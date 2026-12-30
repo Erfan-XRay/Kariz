@@ -105,7 +105,8 @@ export function pairTunnels(servers: ServerInfo[]): Tunnel[] {
       paired: !!entry && !!exit,
       state,
       transport: any.tunnel.transport,
-      via: entry?.tunnel.status?.peer.transport ?? exit?.tunnel.status?.peer.transport ?? null,
+      // (A tunnel of one transport with several addresses names it too: nothing to show.)
+      via: any.tunnel.transport === "auto" ? entry?.tunnel.status?.peer.transport ?? exit?.tunnel.status?.peer.transport ?? null : null,
       profile: any.tunnel.profile,
       encryption: any.tunnel.encryption || "auto",
       rate: state === "up" ? entry?.tunnel.rate_mbps ?? exit?.tunnel.rate_mbps ?? 0 : 0,

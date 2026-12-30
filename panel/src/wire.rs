@@ -338,9 +338,9 @@ pub struct Spec {
     pub listen: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<String>,
-    /// The dialing side of an `auto` tunnel: other addresses of the same server, in the order
-    /// they are tried when `remote` does not work. Only an agent of 3.0.0-beta.1 or newer
-    /// reads them.
+    /// The dialing side: other addresses of the same server, in the order
+    /// they are tried when `remote` does not work. An agent reads them from 3.0.0-beta.1 for
+    /// `auto`, and from 3.1.0-beta.1 for the other transports with mux (not `quic`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallback_remotes: Vec<String>,
     /// Sent when a tunnel is made or its token changes; `None` keeps the one in the file.
@@ -609,7 +609,7 @@ pub struct TunnelInfo {
     pub encryption: String,
     pub listen: Option<String>,
     pub remote: Option<String>,
-    /// The other addresses an `auto` tunnel's dialing side may use, in order.
+    /// The other addresses the dialing side may use, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fallback_remotes: Vec<String>,
     pub forwards: Vec<ForwardInfo>,

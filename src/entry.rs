@@ -88,12 +88,9 @@ pub async fn run(config: Config) -> Result<()> {
                     connections = mux.connections,
                     "entry: direct mode with mux, keeping sessions to the exit side"
                 );
-                let dialer = Arc::new(if config.tunnel.transport == TransportKind::Auto {
-                    let remotes: Vec<&str> = config.remotes().collect();
-                    Dial::auto(&transport, &config.tunnel.token, &remotes, &tuning)?
-                } else {
-                    Dial::one(&transport, remote, &tuning)?
-                });
+                let remotes: Vec<&str> = config.remotes().collect();
+                let dialer = Dial::new(&transport, &config.tunnel.token, &remotes, &tuning)?;
+                let dialer = Arc::new(dialer);
                 let pool = Arc::new(SessionPool::default());
                 let (p, s, link) = (pool.clone(), sessions.clone(), stats.peer.clone());
                 let come_back = dialer.come_back(crypto.clone(), move |over, via| {

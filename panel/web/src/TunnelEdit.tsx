@@ -16,9 +16,9 @@ import { PortPresets } from "./PortPresets";
 import { UdpFlows, udpFlowsOf } from "./UdpFlows";
 import { ProxyProtocol, proxyFromSpec, proxyOf } from "./ProxyProtocol";
 import type { ProxyChoice } from "./ProxyProtocol";
-import { GreChoice, linkWithAddress } from "./GreChoice";
+import { GreChoice, linkBetween, linkWithAddress } from "./GreChoice";
 import { useNetworks } from "./Networks";
-import { Paths, pathsOf } from "./Paths";
+import { AddPath, Paths, onePathWhy, paqetPaths, pathsOf } from "./Paths";
 import { MUX_OPTIONAL, TRANSPORTS, hostPort, joinTransport, splitTransport, transportName } from "./transport";
 import { PROFILES, addressesOf, hostOf, parsePorts, portOf } from "./Wizard";
 import { Choice, More, noteOf, pairOf } from "./Choice";
@@ -65,8 +65,10 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
   const [listenHost, setListenHost] = useState("0.0.0.0");
   const [listenPort, setListenPort] = useState("");
   const [dialHost, setDialHost] = useState("");
-  // The addresses a smart tunnel tries after `dialHost`, in order.
+  // The addresses the tunnel tries after `dialHost`, in order; `listing`: they are asked for, so the one
+  // address is shown as a list too.
   const [others, setOthers] = useState<string[]>([]);
+  const [listing, setListing] = useState(false);
   const [wsPath, setWsPath] = useState("/");
   const [wsHost, setWsHost] = useState("");
   const [sni, setSni] = useState("");
@@ -196,6 +198,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
       setDialHost(choices[0] ?? "");
     }
     setNetId(id);
+    setListing(false);
   };
 
   // Another server for a side: the tunnel moves there (the other side follows it). The accepting
@@ -230,8 +233,20 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
   // A side left on an offline server cannot be saved: it has to move.
   const stuck = away.filter((id) => id === entry || id === exit);
 
-  const smart = transport === "auto" && !netId;
-  const paths = smart ? pathsOf(dialHost, others) : [dialHost];
+  const onePath = onePathWhy(transport, muxOn);
+  const more = transport === "paqet" ? paqetPaths(others, links) : others;
+  const listed = !onePath && !netId && (listing || more.length > 0);
+  const paths = listed ? pathsOf(dialHost, more) : [dialHost];
+  const netLink = netId ? linkBetween(links, netId, entry, exit) : undefined;
+  // One address becomes a list of them; the private network the tunnel runs over is its first.
+  const addPath = () => {
+    if (netLink) {
+      setListenHost("0.0.0.0");
+      setDialHost(netLink.a === acceptor ? netLink.addr_a : netLink.addr_b);
+      setNetId("");
+    }
+    setListing(true);
+  };
   // Reached at more than one address, the accepting side listens on every one it has.
   const everywhere = ["0.0.0.0", "[::]"].includes(listenHost) ? listenHost : paths.some(isV6) ? "[::]" : "0.0.0.0";
 
@@ -293,7 +308,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
       setNetId("");
       setListenHost("0.0.0.0");
       setDialHost(ipv4Choices[0] ?? "");
-    } else if (isV6(dialHost) && ipv4Choices[0]) {
+    } else if (dialHost && paqetPaths([dialHost], links).length === 0 && ipv4Choices[0]) {
       setDialHost(ipv4Choices[0]);
     }
   }, [transport, netReady, acceptor]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -481,8 +496,11 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
           <fieldset className="card edit-sec" disabled={locked}>
             <legend>{t("te.where")}</legend>
             <p className="muted small">{t("wz.lead3", { acceptor: serverName(acceptor), dialer: serverName(dialer) })}</p>
-            <GreChoice value={netId} onChange={chooseNetwork} networks={networks} links={links} entry={entry} exit={exit} acceptor={acceptor} port={listenPort} serverName={serverName} blocked={transport === "paqet" ? t("paqet.noNetwork") : undefined} />
-            {!netId && loadedHost !== null && !!linkWithAddress(links, loadedHost) && <p className="help warn-text">{t("te.greOff")}</p>}
+            {/* In a list of addresses a private network is one of them. */}
+            {paths.length < 2 && (
+              <GreChoice value={netId} onChange={chooseNetwork} networks={networks} links={links} entry={entry} exit={exit} acceptor={acceptor} port={listenPort} serverName={serverName} blocked={transport === "paqet" ? t("paqet.noNetwork") : undefined} />
+            )}
+            {!netId && loadedHost !== null && !!linkWithAddress(links, loadedHost) && !paths.includes(loadedHost) && <p className="help warn-text">{t("te.greOff")}</p>}
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="te-port">{t("wz.port", { server: serverName(acceptor) })}</label>
@@ -490,7 +508,7 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
                 {transport === "auto" && <span className="help">{t("wz.autoPorts", { server: serverName(acceptor), tcp: listenPort, udp: listenPort, ws: String(+listenPort + 1) })}</span>}
                 {transport !== "auto" && !netId && <span className="help">{t(transport === "quic" || transport === "kcp" ? "wz.openUdp" : "wz.openTcp", { server: serverName(acceptor), port: listenPort })}</span>}
               </div>
-              {!smart && (
+              {!listed && (
                 <div className="field" hidden={!!netId}>
                   <label htmlFor="te-dial">{t("wz.dial", { server: serverName(acceptor), other: serverName(dialer) })}</label>
                   <input className="text mono" id="te-dial" dir="ltr" value={dialHost} placeholder="203.0.113.5" onChange={(e) => setDialHost(e.target.value.trim())} />
@@ -507,9 +525,10 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
                 </div>
               )}
             </div>
-            {smart && (
+            {listed ? (
               <Paths
                 id="te-path"
+                transport={transport}
                 value={paths}
                 onChange={(list) => {
                   setDialHost(list[0] ?? "");
@@ -523,9 +542,10 @@ export function TunnelEdit({ tunnel, servers, preset, onBack }: { tunnel: Tunnel
                 acceptor={acceptor}
                 serverName={serverName}
               />
+            ) : (
+              <AddPath why={onePath ? t(onePath) : netId && !netLink ? t("paths.needLink") : undefined} onAdd={addPath} />
             )}
-            {transport === "auto" && !!netId && <p className="help">{t("paths.only")}</p>}
-            {transport === "wss" && <TlsChoice value={tls} onChange={setTls} server={acceptor} serverName={serverName(acceptor)} onHost={(h) => setDialHost(h)} />}
+            {transport === "wss" && <TlsChoice value={tls} onChange={setTls} server={acceptor} serverName={serverName(acceptor)} onHost={(h) => !listed && setDialHost(h)} />}
           </fieldset>
 
           <fieldset className="card edit-sec" disabled={locked}>
