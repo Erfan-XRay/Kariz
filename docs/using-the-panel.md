@@ -150,6 +150,8 @@ Open the tunnel, then:
   new pair does not connect, nothing changes. A side on a server that is offline can be moved this
   way too, to bring the tunnel back on another server. A move gives both sides a new token, and its
   new servers need Kariz 2.7 or newer.
+- **Backup server:** a second entry server to the same exit, always connected, for when the first one
+  goes away. Give your users both addresses ([details](panel.md#a-backup-server)).
 - **Start, stop, restart:** stopping also keeps it stopped at boot.
 - **Speed test:** measures download, upload, latency under load and UDP through the tunnel, for
   the seconds you choose.

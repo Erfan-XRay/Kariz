@@ -264,6 +264,34 @@ a **speed test**, or **delete** it (both sides).
 The panel never keeps a tunnel's token: it makes one, sends it to the two servers over the link
 and forgets it. So *a new token* cannot be undone if it fails half way; run it again.
 
+### A backup server
+
+A tunnel can have a **backup server**: a second entry server to the same exit. If the first one goes
+away (switched off, blocked, its data center down), users can come in at the second. It needs a third
+connected server, best in another data center.
+
+- **In the wizard:** *Add a backup server*, under the two servers. It is made right after the tunnel.
+  If it cannot be made, the tunnel stays and the wizard says why.
+- **On a tunnel you have:** open it, then *Backup server*, *Add a backup server*. The address, the port
+  and the name are filled in; you can change them.
+
+The backup is a tunnel of its own, with the same user ports, targets and connection settings, and its
+own token. It is **connected all the time**, so there is nothing to start when it is needed. It is under
+its main tunnel in the list, and:
+
+- changing the main tunnel's user ports changes them on the backup too. If the backup's server is offline
+  then, the page says that the ports differ and has a button to make them the same;
+- *Make the backup the main one* swaps the two; *Separate* makes them two ordinary tunnels;
+- deleting the main tunnel deletes its backup with it;
+- when the tunnel goes down, the [Telegram](telegram.md) message says whether the backup is ready, and
+  its address.
+
+**What it does not do:** it does not move your users. Their app has to know both addresses, for example
+as two servers in their subscription, or a domain name that you point at the other server. Connections
+that are open when a server goes away are lost, and the app connects again. Open the same ports in the
+backup server's firewall as on the first one, and the port of the tunnel itself, which the panel shows.
+If the *exit* server goes away, both tunnels are down.
+
 ### Benchmark: which transport gets through best
 
 Not sure which transport (or which direction) to use between two servers? The **Connection** step of

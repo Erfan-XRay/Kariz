@@ -226,6 +226,8 @@ const MIGRATIONS: &[&str] = &[
          label TEXT NOT NULL DEFAULT '',
          position INTEGER
      );",
+    // 22: which tunnel is another's backup, from a second entry server (`crate::standby`).
+    "CREATE TABLE tunnel_standby (name TEXT PRIMARY KEY, main TEXT NOT NULL UNIQUE);",
 ];
 
 /// A shared handle to the database. SQLite calls are short, so one connection behind a

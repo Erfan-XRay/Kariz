@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **A backup server for a tunnel.** A second entry server to the same exit, with the same user ports,
+  connected all the time. Add it in the tunnel wizard or on the page of a tunnel you already have. If
+  the first entry server goes away, users can come in at the second one, and the message in Telegram
+  says that the backup is ready and at which address. Your users need both addresses, for example as
+  two servers in their subscription: a link with one address does not move by itself
+  ([how it works](docs/panel.md#a-backup-server)). Only the panel's own server needs the update.
+
 ## 3.0.2 - 2026-12-24
 
 A small release after 3.0.1 for the panel: how it opens, its Persian font, and the donation page. Nothing
