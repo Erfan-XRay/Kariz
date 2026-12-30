@@ -151,8 +151,8 @@ Open the tunnel, then:
   way too, to bring the tunnel back on another server. A move gives both sides a new token, and its
   new servers need Kariz 2.7 or newer.
 - **Start, stop, restart:** stopping also keeps it stopped at boot.
-- **Speed test:** measures download, upload, latency under load and UDP through the tunnel, for
-  the seconds you choose.
+- **Speed test:** finds the most download and upload the tunnel carries, with latency under load
+  and UDP, in about 40 seconds.
 - **New token:** replaces the secret on both sides.
 - **Auto restart:** restarts the tunnel by itself, every so many minutes, hours or days or every
   day at a time. The same on a server's card restarts all its running tunnels
