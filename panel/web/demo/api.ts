@@ -158,16 +158,17 @@ function speedOf(name: string, seconds: number, streams: number, udp: boolean): 
     const transfer = async (arrow: string, phase: string, peak: number) => {
       s.lines.push(`${phase}, ${streams} streams`);
       let best = 0;
-      let sum = 0;
+      const rates: number[] = [];
       const ticks = Math.round(seconds * 2);
       for (let i = 1; i <= ticks; i++) {
         if (!(await goes(500))) return null;
         const mbps = peak * Math.min(1, 0.35 + i / 5) * between(0.93, 1.05);
         best = Math.max(best, mbps);
-        sum += mbps;
+        rates.push(mbps);
         s.lines.push(`${arrow} ${mbps.toFixed(0)} Mbit/s`);
       }
-      const mbps = sum / ticks;
+      // The best five seconds, as the core reports it.
+      const mbps = Math.max(...rates.map((_, i) => rates.slice(i, i + 10)).filter((x, i) => i === 0 || x.length === 10).map((x) => x.reduce((n, v) => n + v, 0) / x.length));
       const rate = { mbps, peak_mbps: best, bytes: Math.round((mbps / 8) * 1e6 * seconds) };
       s.lines.push(`@${phase} ${JSON.stringify(rate)}`);
       return rate;
