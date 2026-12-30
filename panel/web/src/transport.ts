@@ -35,6 +35,20 @@ export function reverseOk(host: string, port: string): boolean {
   return /^[A-Za-z0-9.\-:\[\]]{1,253}$/.test(h) && /^\d{1,5}$/.test(port.trim()) && +port >= 1 && +port <= 65534;
 }
 
+/** The transports of a smart tunnel that names none (the core's own list). */
+export const SMART_CORE = ["tcpmux", "kcp", "ws"];
+
+/** Where a smart tunnel on `port` has each of its transports, like `UDP 3081`. */
+export const smartPort = (kind: string, port: number): string => `${["kcp", "quic"].includes(kind) ? "UDP" : "TCP"} ${port + smartOffset(kind)}`;
+const smartOffset = (kind: string): number => (kind === "wss" ? 2 : ["ws", "quic"].includes(kind) ? 1 : 0);
+
+/** How many ports after its own a tunnel takes. */
+export const portsAfter = (transport: string, kinds: string[] = []): number => (transport === "auto" ? Math.max(...(kinds.length ? kinds : SMART_CORE).map(smartOffset)) : 0);
+
+/** The ports of a smart tunnel, for a firewall. */
+export const smartPorts = (kinds: string[], port: string, lang: string): string =>
+  (kinds.length ? kinds : SMART_CORE).map((k) => `\u2066${smartPort(k, +port)}\u2069`).join(lang === "fa" ? "، " : ", ");
+
 /** Whether a version is `min` or newer (`3.1.0-beta.2`, `v3.1.0`); a beta is older than its release, and what is not a version is not. */
 export function releaseAtLeast(version: string, min: string): boolean {
   const parts = (v: string) => {

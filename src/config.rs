@@ -79,7 +79,7 @@ pub enum TransportKind {
     /// with a Paqet-specific key from the token. Not wire-compatible with upstream
     /// `hanselime/paqet`.
     Paqet,
-    /// Several transports at once (tcpmux, kcp and ws, and quic when it is chosen), and the dialing side moves to the one that gets
+    /// Several transports at once (tcpmux, kcp and ws, and quic and wss when chosen), and the dialing side moves to the one that gets
     /// through when a link stalls (see `auto.rs`). Always multiplexed.
     Auto,
 }
@@ -190,7 +190,7 @@ pub struct TunnelConfig {
     /// Address of the other side (exit in reverse mode, entry in direct mode).
     pub remote: Option<String>,
     /// Only for `auto`: the transports it uses, in the order the dialing side tries them (of
-    /// tcpmux, kcp, ws and quic). Default: tcpmux, kcp, ws. The accepting side has to listen
+    /// tcpmux, kcp, ws, quic and wss). Default: tcpmux, kcp, ws. The accepting side has to listen
     /// for the ones the dialing side is to use.
     pub auto_transports: Option<Vec<TransportKind>>,
     /// Dialing side of a multiplexed tunnel: other addresses of the other side
@@ -1319,14 +1319,17 @@ impl Config {
         for (i, kind) in kinds.iter().enumerate() {
             let name = kind.name();
             if !crate::auto::CHOICES.contains(kind) {
-                bail!("tunnel.auto_transports: \"{name}\" is not one of tcpmux, kcp, ws, quic");
+                bail!(
+                    "tunnel.auto_transports: \"{name}\" is not one of tcpmux, kcp, ws, quic, wss"
+                );
             }
             if kinds[..i].contains(kind) {
                 bail!("tunnel.auto_transports: \"{name}\" is there twice");
             }
-            if *kind == TransportKind::Quic && !cfg!(feature = "quic") {
+            // (`wss` makes its certificate with a crate that comes with it.)
+            if matches!(kind, TransportKind::Quic | TransportKind::Wss) && !cfg!(feature = "quic") {
                 bail!(
-                    "tunnel.auto_transports: \"quic\" is not in this build (built without the \
+                    "tunnel.auto_transports: \"{name}\" is not in this build (built without the \
                      `quic` cargo feature)"
                 );
             }
@@ -1356,9 +1359,13 @@ impl Config {
         }
         let all: Vec<&str> = self.remotes().collect();
         for (i, addr) in all.iter().enumerate() {
-            // The transport on the next port of `auto` needs one after this.
+            // The transports of `auto` that are on a port after this one need it.
+            let offsets = self.auto_transports().iter().copied();
             let last = match self.tunnel.transport {
-                TransportKind::Auto => u16::MAX - 1,
+                TransportKind::Auto => {
+                    let beyond = offsets.map(crate::auto::port_offset).max();
+                    u16::MAX - beyond.unwrap_or(0)
+                }
                 _ => u16::MAX,
             };
             let port = addr.rsplit_once(':').and_then(|(host, port)| {
@@ -2116,11 +2123,12 @@ path = \"/x\""
             with("auto", r#""tcpmux", "quic""#).is_ok(),
             cfg!(feature = "quic")
         );
+        assert_eq!(with("auto", r#""wss""#).is_ok(), cfg!(feature = "quic"));
         let err = |t: &str, list: &str| with(t, list).unwrap_err().to_string();
         assert!(err("kcp", r#""kcp""#).contains("only used with"));
         assert!(err("auto", "").contains("at least one"));
         assert!(err("auto", r#""kcp", "kcp""#).contains("twice"));
-        for no in ["tcp", "wss", "paqet", "auto"] {
+        for no in ["tcp", "paqet", "auto"] {
             assert!(err("auto", &format!("\"{no}\"")).contains("not one of"));
         }
     }

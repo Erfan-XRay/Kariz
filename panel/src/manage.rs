@@ -407,10 +407,11 @@ pub fn wanted_ports(spec: &Spec) -> Vec<(&'static str, u16)> {
         let udp = matches!(spec.transport.as_str(), "quic" | "kcp");
         if let Some(p) = spec.listen.as_deref().and_then(port) {
             if spec.transport == "auto" {
-                // Auto listens for all of its transports, two of them on the next port.
+                // Auto listens for all of its transports, some of them on the next ports.
                 let uses = |kind: &str| {
                     let own = &spec.auto_transports;
-                    own.iter().any(|k| k == kind) || (own.is_empty() && kind != "quic")
+                    own.iter().any(|k| k == kind)
+                        || (own.is_empty() && !matches!(kind, "quic" | "wss"))
                 };
                 let next = p.checked_add(1);
                 let ports = [
@@ -418,6 +419,7 @@ pub fn wanted_ports(spec: &Spec) -> Vec<(&'static str, u16)> {
                     ("kcp", "udp", Some(p)),
                     ("ws", "tcp", next),
                     ("quic", "udp", next),
+                    ("wss", "tcp", p.checked_add(2)),
                 ];
                 for (kind, proto, at) in ports {
                     if let Some(at) = at.filter(|_| uses(kind)) {
@@ -1945,8 +1947,8 @@ mod tests {
         let json = serde_json::to_string(&read).unwrap();
         assert!(!json.contains("auto_transports"), "{json}");
         // Chosen ones, in their order.
-        s.auto_transports = vec!["quic".into(), "tcpmux".into()];
-        assert_eq!(own(&s), vec![("tcp", 3080), ("udp", 3081)]);
+        s.auto_transports = vec!["wss".into(), "quic".into(), "tcpmux".into()];
+        assert_eq!(own(&s), vec![("tcp", 3080), ("udp", 3081), ("tcp", 3082)]);
         put(&d.0, &s).unwrap();
         assert_eq!(get(&d.0, "a").unwrap().auto_transports, s.auto_transports);
         s.auto_transports = vec!["paqet".into()];
