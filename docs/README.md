@@ -11,6 +11,7 @@ animated diagrams and a live demo of the panel, in English and Persian:
 | [Getting started](getting-started.md) | The quick way (the panel), and by hand: a token, two configs, systemd |
 | [Using the panel](using-the-panel.md) | A walk through the web panel: sign in, add servers, make a tunnel, watch it, keep it safe |
 | [The manager script](manager.md) | One-line install of Kariz and the panel on a server, and connecting a server to a panel |
+| [Docker](docker.md) | Building and running the panel and an agent as containers |
 | [Without GitHub](offline.md) | Install and update from a downloaded file, for servers that cannot reach GitHub |
 | [Configuration reference](configuration.md) | Every setting, its default and its limits |
 | [Speed test](speedtest.md) | The panel's button and `kariz speedtest`: speed, latency and UDP through the live tunnel |

@@ -1,0 +1,54 @@
+# Kariz in Docker: the web panel (the default service) and an agent node (profile "agent").
+#
+#   docker compose up -d                                          # the panel
+#   KARIZ_JOIN_CODE=kz1_... docker compose --profile agent up -d agent   # an agent
+#
+# Both use the host's network (network_mode: host): tunnels listen on the ports you choose in
+# the panel, and private GRE/VXLAN links need the host's network stack. Add the NET_ADMIN
+# capability for paqet's firewall rules and private networks (see docs/docker.md).
+services:
+  panel:
+    build: .
+    image: kariz:latest
+    container_name: kariz-panel
+    command: ["panel"]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # How the browser reaches the panel (its address or domain name), for the printed link.
+      KARIZ_HOST: ${KARIZ_HOST:-localhost}
+      # Used on the first start only; later the settings in /etc/kariz-panel/panel.toml count.
+      KARIZ_PANEL_PORT: ${KARIZ_PANEL_PORT:-28443}
+      KARIZ_AGENT_PORT: ${KARIZ_AGENT_PORT:-29001}
+      # KARIZ_PANEL_PASSWORD: change-me-please    # optional, first start only
+    volumes:
+      - kariz-panel-etc:/etc/kariz-panel
+      - kariz-panel-data:/var/lib/kariz-panel
+      - kariz-panel-tunnels:/etc/kariz
+    # cap_add:
+    #   - NET_ADMIN    # paqet firewall rules, GRE/VXLAN private networks
+
+  agent:
+    profiles: ["agent"]
+    build: .
+    image: kariz:latest
+    container_name: kariz-agent
+    command: ["agent"]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      # The code from the panel (Servers, Add server). It works once; after that the identity
+      # in the volume is kept and this variable is ignored.
+      KARIZ_JOIN_CODE: ${KARIZ_JOIN_CODE:-}
+    volumes:
+      - kariz-agent-etc:/etc/kariz-panel
+      - kariz-agent-tunnels:/etc/kariz
+    # cap_add:
+    #   - NET_ADMIN    # paqet firewall rules, GRE/VXLAN private networks
+
+volumes:
+  kariz-panel-etc:
+  kariz-panel-data:
+  kariz-panel-tunnels:
+  kariz-agent-etc:
+  kariz-agent-tunnels:
