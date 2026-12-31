@@ -1,6 +1,6 @@
 # Kariz documentation
 
-For Kariz **v3.1.0-beta.1**; what changed in each version is in the [changelog](../CHANGELOG.md). Start with
+For Kariz **v3.1.0**; what changed in each version is in the [changelog](../CHANGELOG.md). Start with
 [Getting started](getting-started.md) and come back to the reference pages when you need a specific
 setting. The same pages are a website, with search,
 animated diagrams and a live demo of the panel, in English and Persian:
@@ -25,7 +25,7 @@ animated diagrams and a live demo of the panel, in English and Persian:
 | [Paqet setup](paqet.md) | Raw TCP requirements, firewall rules and KCP tuning |
 | [Profiles](profiles.md) | `balanced`, `ultraspeed`, `gaming`, and overriding their values |
 | [UDP forwarding and games](udp-and-games.md) | UDP rules, the datagram path, packet duplication, DSCP |
-| [Direct download](direct-download.md) | XHTTP users upload through the tunnel and download straight from the exit server |
+| [Half tunnel](direct-download.md) | XHTTP users upload through the tunnel and download straight from the exit server |
 | [VPNs](vpn.md) | IKEv2, L2TP/IPsec, L2TP, WireGuard, OpenVPN, OpenConnect: the ports, NAT-T, transport and MTU |
 | [Performance](performance.md) | Measurements, tuning for speed, running the benchmarks |
 | [Profiling](profiling.md) | Where the CPU of a real server goes: `perf`, flame graphs, memory |
