@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.1.0 - 2026-12-31
+
+The stable release after 3.0.2, the same as
+[3.1.0-beta.1](https://github.com/Erfan-XRay/Kariz/blob/main/CHANGELOG.md#310-beta1---2026-12-31), where every
+change is described in full. Most of it is what users asked for. Your tunnels need no change, and servers
+on 3.0.x keep working with it; a server needs this version only for the new settings you turn on, and the
+panel tells you when it does.
+
+- **Half tunnel** (*Direct download* in the beta). XHTTP links whose uploads go through the tunnel and
+  whose downloads come straight from the server abroad, so the entry server no longer pays for
+  downloads. A tab on the tunnel's page makes the links and checks the path. It only works where users can
+  reach the server abroad ([guide](https://github.com/Erfan-XRay/Kariz/blob/main/docs/direct-download.md)).
+- **More than one address for every transport with mux, in your order**, not only for smart. When one goes
+  silent the tunnel goes on over the next, and comes back when the better one holds again
+  ([more than one address](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#more-than-one-address)).
+- **A backup server for a tunnel**: a second entry server to the same exit, connected all the time, for
+  when the first one goes away. Your users need both addresses: a link with one address does not
+  move by itself ([how it works](https://github.com/Erfan-XRay/Kariz/blob/main/docs/panel.md#a-backup-server)).
+- **You choose what smart uses, and in which order**, now with QUIC and WSS too. A new smart tunnel also
+  uses QUIC, on the UDP port after the tunnel's: open it in your firewall. Tunnels you already have keep
+  what they use ([smart](https://github.com/Erfan-XRay/Kariz/blob/main/docs/transports.md#smart-auto)).
+- **smart moves to the next address sooner**: a dead first address costs about 3 seconds.
+- **A new speed test**: one mode that shows the most the tunnel carries, more exact numbers, and a page
+  made for a phone first. `kariz speedtest` runs the same test.
+- **TCP socket options for each tunnel**, such as MSS, congestion control and the network interface, under
+  **More options**. Nothing is set unless you set it
+  ([configuration](https://github.com/Erfan-XRay/Kariz/blob/main/docs/configuration.md)).
+
 ## 3.1.0-beta.1 - 2026-12-31
 
 The first beta of 3.1.0, mostly what users asked for: a tunnel can have several addresses whatever its

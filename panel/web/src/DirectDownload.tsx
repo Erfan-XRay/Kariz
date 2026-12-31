@@ -38,7 +38,7 @@ function AddressFields({ id, label, help, needed, value, onChange }: { id: strin
 }
 
 /**
- * Direct download: XHTTP links whose uploads go through this tunnel and whose downloads come
+ * Half tunnel ("direct download" in the code): XHTTP links whose uploads go through this tunnel and whose downloads come
  * straight from the exit side, so they do not cost the entry side any traffic. The links are made
  * in the page; only the address that is checked goes to the panel.
  */

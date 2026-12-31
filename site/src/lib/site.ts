@@ -134,7 +134,7 @@ export const LABELS: Record<string, Record<Lang, string>> = {
   cdn: { en: "Behind a CDN", fa: "پشت CDN" },
   networks: { en: "Private networks (GRE, VXLAN)", fa: "شبکه‌های خصوصی (GRE، VXLAN)" },
   paqet: { en: "Paqet setup", fa: "راه‌اندازی Paqet" },
-  "direct-download": { en: "Direct download", fa: "دانلود مستقیم" },
+  "direct-download": { en: "Half tunnel", fa: "نیم‌تانل" },
   vpn: { en: "VPNs", fa: "VPN" },
   troubleshooting: { en: "Troubleshooting", fa: "عیب‌یابی" },
   speedtest: { en: "Speed test", fa: "تست سرعت" },

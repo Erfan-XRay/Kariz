@@ -1,4 +1,4 @@
-# Direct download: uploads through the tunnel, downloads straight from abroad
+# Half tunnel: uploads through the tunnel, downloads straight from abroad
 
 A tunnel carries both ways of a user's traffic through the entry server, and most of it is
 download. With XHTTP the two ways can take different roads, so the entry server only pays for the
@@ -26,7 +26,7 @@ puts them together again on the server. The client is told where to download fro
 - **The exit server's address becomes known** to users and their operators. The ordinary tunnel
   hides it.
 
-Ordinary and direct-download links work side by side on the same inbound and tunnel, so you can
+Ordinary and half-tunnel links work side by side on the same inbound and tunnel, so you can
 give each user the one that works for them.
 
 ## Set it up
@@ -38,7 +38,7 @@ give each user the one that works for them.
    as for any inbound. Leave **PROXY protocol off**: the direct download has no such header, and an
    inbound that expects one refuses it. It is not needed either: with XHTTP, Xray takes the user's
    address from the download request, which comes straight from the user.
-3. **The link:** open the tunnel, then the **Direct download** tab, and paste a user's link. The new
+3. **The link:** open the tunnel, then the **Half tunnel** tab, and paste a user's link. The new
    link is under it. The panel finds the tunnel's port that leads to the inbound; both addresses can
    be changed, for a domain or a CDN. The links are made in the page and not sent to the panel.
 4. **Check the download path** asks the exit server whether the inbound listens on a public address,
@@ -56,7 +56,7 @@ With 3x-ui 3.12 or newer the panel can hand out the split link by itself:
    key and short ID).
 3. Save, and have users update their subscription.
 
-The *Direct download* tab shows these values ready to copy. For another panel, or a config written by
+The *Half tunnel* tab shows these values ready to copy. For another panel, or a config written by
 hand, it also shows the `downloadSettings` block for `xhttpSettings.extra`:
 
 ```json
@@ -81,7 +81,7 @@ hand, it also shows the `downloadSettings` block for `xhttpSettings.extra`:
 
 | What you see | Why, and what to do |
 |---|---|
-| The ordinary link works, the direct one does not | The user's internet does not reach the exit server's address or port. Try another port, another address, or a CDN for the download |
+| The ordinary link works, the half-tunnel one does not | The user's internet does not reach the exit server's address or port. Try another port, another address, or a CDN for the download |
 | Works on one operator and not on another | The address is filtered on that operator. Give those users the ordinary link |
 | *stream-one* in the panel | The inbound's mode is stream-one, one request for both ways. Set it to auto |
 | *open only to the server itself* | The inbound listens on `127.0.0.1`. Empty its *Listen IP* |
